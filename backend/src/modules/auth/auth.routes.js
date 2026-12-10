@@ -55,7 +55,7 @@ router.post('/reset-password',  passwordRecoveryLimiter, ctrl.resetPassword);
 
 // Embassy SSO handoff — exchange an RS256 token minted by the Embassy app
 // for a normal FMS JWT. No authRequired (this IS the login).
-router.post('/sso/embassy',     ssoExchangeLimiter,      ssoCtrl.exchange);
+router.get('/sso/embassy',     ssoExchangeLimiter,      ssoCtrl.exchange);
 
 // Protected
 router.post('/logout', authRequired, ctrl.logout);

@@ -10,6 +10,7 @@ const { authRequired } = require('../../middleware/auth');
 
 router.use(authRequired);
 
+router.get('/tags',            ctrl.tags);           // tag suggestions (?q=)
 router.get('/mine/:bookingId', ctrl.mineForBooking); // check if already rated
 router.post('/',ctrl.create);         // submit a rating
 

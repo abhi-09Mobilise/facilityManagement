@@ -7,19 +7,16 @@
 // pre-selected — one-click rating for users who don't want to add a
 // comment or tags.
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Loader2, Star, CheckCircle2 } from 'lucide-react';
 import { publicApi } from '@/api/public.api';
 import { Button } from '@/components/ui/button';
+import TagInput from '@/components/TagInput';
 import PublicShell from './components/PublicShell';
 
-const PRESET_TAGS = [
-  'Quiet', 'Clean & ready', 'Great Wi-Fi', 'Spacious',
-  'Comfortable', 'Natural light',
-  'Wi-Fi drops', 'AC too cold', 'Noisy', 'Cleanliness',
-  'Booking overlap', 'Easy QR check-in',
-];
+// Quick tags are free-form with suggestions (components/TagInput.tsx), served
+// by GET /public/ratings/:token/tags for the booking's tenant.
 
 interface BookingInfo {
   id: number;
@@ -76,11 +73,10 @@ export default function PublicRatePage() {
     return () => { alive = false; };
   }, [token, presetStars]);
 
-  function toggleTag(tag: string) {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
-  }
+  const fetchTags = useCallback(
+    (q: string) => publicApi.ratingTags(token, q).then((r) => (r.status && r.data) || []),
+    [token],
+  );
 
   async function handleSubmit() {
     if (stars < 1) { setSubmitError('Please pick a star rating'); return; }
@@ -220,26 +216,7 @@ export default function PublicRatePage() {
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                 Quick tags <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
               </label>
-              <div className="flex flex-wrap gap-1.5">
-                {PRESET_TAGS.map((tag) => {
-                  const picked = selectedTags.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={
-                        'px-2.5 py-1 text-[11px] rounded-full border transition-colors ' +
-                        (picked
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600/40'
-                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700')
-                      }
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
-              </div>
+              <TagInput value={selectedTags} onChange={setSelectedTags} fetchSuggestions={fetchTags} disabled={submitting} />
             </div>
 
             {submitError && (

@@ -7,9 +7,26 @@ export interface Pantry {
   tenant_id?: number;
   site_id: number;
   site_name?: string;
+  // Optional floor (migration 055). Null = site-level pantry.
+  floor_id?: number | null;
+  floor_name?: string | null;
   name: string;
   status: 0 | 1;
   menu_count?: number;
+  // Set when the row is mirrored from an external system (e.g. 'embassy');
+  // such pantries are read-only here except for status.
+  source_system?: string | null;
+}
+
+// A room this pantry serves (synced from Embassy's room -> pantry map).
+export interface PantryLocation {
+  id: number;
+  name: string;
+  site_id: number | null;
+  floor_id: number | null;
+  floor_name?: string | null;
+  is_wildcard: 0 | 1; // 1 = serves every room
+  status: 0 | 1;
 }
 
 export interface PantryMenuItem {
@@ -26,6 +43,7 @@ export interface PantryMenuItem {
 
 export interface PantryDetail extends Pantry {
   menu: PantryMenuItem[];
+  locations?: PantryLocation[];
 }
 
 // Used by FacilityDetailPage to render the booking pantry panel.
@@ -72,6 +90,8 @@ export const facilityPantriesApi = {
   },
   // For the booking page - returns pantries+items linked to a facility.
   menu(facilityId: number) {
-    return api.get<ApiEnvelope<FacilityMenuPantry[]>>(`/facilities/${facilityId}/pantries/menu`).then((r) => r.data);
+    // Backend mounts this at GET /facilities/:id/menu (facilities.routes.js),
+    // NOT under /facilities/:id/pantries — that sub-router only has list/replace.
+    return api.get<ApiEnvelope<FacilityMenuPantry[]>>(`/facilities/${facilityId}/menu`).then((r) => r.data);
   },
 };

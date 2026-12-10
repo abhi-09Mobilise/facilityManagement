@@ -290,3 +290,38 @@ restart the FM backend after editing its `.env`.
 
 **Avg delivery is `null`** — no orders had `ord_status=6` + a non-zero
 `dlvrd_on` in the window. Expected on test data.
+
+---
+
+## Pantry sync (Embassy -> FM pantry tables)
+
+`src/importPantry.js` copies Embassy's pantry masters into FM's own tables so the
+FM Pantry page (and, later, the SSO pantry-ordering flow) work from `fms_db`
+without a live Embassy call per request. Requires FM migration `055`.
+
+| Embassy | FM | key (`source_system='embassy'`) |
+|---|---|---|
+| `0_org_pc_locations` where `is_pntry = 1` (a room on a floor) | `pantries` (+ `floor_id`) | `source_ref` = location id |
+| current `60_pntry_roster` + `60_pntry_roster_item` -> `60_food_item_master` | `pantry_menu_items` | `source_ref` = item_id |
+| `60_pntry_loc_map` (+ the served room's master row) | `pantry_locations` | `source_ref` = served location id (0 = every room, `is_wildcard = 1`) |
+
+Scope is the campuses (`0_org_pc`) under `EMBASSY_ORG_ID`. Parents resolve through
+the `source_ref` values the hierarchy sync wrote: a pantry room's `block_id` must
+be an imported FM site (otherwise the room is skipped and reported); its
+`floor_id` is optional. Menu items and served rooms that disappear at the source
+are set `status = 0`, not deleted. Synced pantries' menus are rewritten on every
+run, so the FM API refuses menu edits on them (409).
+
+Orders are **not** synced: the target flow creates orders in FM, sends them to
+Embassy, and receives status by webhook (separate step).
+
+### Running it
+
+```
+# part of the daily worker (EMBASSY_SYNC_ENABLED=true), after hierarchy + users
+POST /org/import?only=pantry[&dry_run=1]           # on demand
+
+# CLI (from the bridge folder)
+node src/scripts/pull_pantry.js --dry               # show what would change
+node src/scripts/pull_pantry.js                     # apply
+```

@@ -24,6 +24,7 @@ const orgHierarchy = require('./orgHierarchy'); // masters read (org/site/buildi
 const fmDb = require('./fmDb');                 // FM write pool (daily sync)
 const importHierarchy = require('./importHierarchy'); // Embassy -> FM upsert worker
 const importUsers = require('./importUsers');         // Embassy employees -> FM users
+const importPantry = require('./importPantry');       // Embassy pantry rooms / menus / served rooms -> FM pantry tables
 
 const app = express();
 
@@ -127,20 +128,26 @@ app.get('/org/hierarchy', async function (req, res) {
 });
 
 // --- Org-hierarchy import (manual trigger for the daily FM sync) ---
-// POST /org/import?org_id=13&tenant_id=10[&dry_run=1]
+// POST /org/import?org_id=13&tenant_id=10[&dry_run=1][&only=hierarchy|users|pantry]
 // WRITES to the FM DB (upsert). The daily schedule below calls the same
-// worker; this endpoint lets ops run it on demand or dry-run it.
+// workers; this endpoint lets ops run them on demand or dry-run them.
 app.post('/org/import', async function (req, res) {
   const orgId = parseInt(req.query.org_id || process.env.EMBASSY_ORG_ID || '13', 10);
   const tenantId = parseInt(req.query.tenant_id || process.env.FM_TENANT_ID || '10', 10);
   const dryRun = String(req.query.dry_run || '') === '1';
-  // ?only=hierarchy|users lets ops run a single stage; default runs both
-  // (hierarchy first so users can attach to freshly-synced organisations).
+  // ?only=hierarchy|users|pantry lets ops run a single stage; default runs all
+  // three in dependency order: hierarchy first (users attach to freshly-synced
+  // organisations), pantry last (pantries attach to synced sites/floors).
   const only = String(req.query.only || '').toLowerCase();
+  if (only && !['hierarchy', 'users', 'pantry'].includes(only)) {
+    return res.status(400).json({ status: false, msg: 'only must be hierarchy, users or pantry' });
+  }
+  const stages = only ? [only] : ['hierarchy', 'users', 'pantry'];
   try {
     const data = {};
-    if (only !== 'users') data.hierarchy = await importHierarchy.runImport({ orgId, tenantId, dryRun });
-    if (only !== 'hierarchy') data.users = await importUsers.runImport({ orgId, tenantId, dryRun });
+    if (stages.includes('hierarchy')) data.hierarchy = await importHierarchy.runImport({ orgId, tenantId, dryRun });
+    if (stages.includes('users'))     data.users     = await importUsers.runImport({ orgId, tenantId, dryRun });
+    if (stages.includes('pantry'))    data.pantry    = await importPantry.runImport({ orgId, tenantId, dryRun });
     return res.json({ status: true, data });
   } catch (err) {
     console.error('[bridge] org/import failed:', err && err.message);
@@ -306,6 +313,18 @@ function scheduleDailyFmSync() {
         if (u.skipped.length) u.skipped.forEach((s) => console.warn('   [skip] ' + s));
       } catch (e) {
         console.error('[bridge] daily FM sync (users) FAILED:', e && e.message);
+      }
+      try {
+        // Pantry last: pantries attach to the sites/floors synced above.
+        const p = await importPantry.runImport({ orgId, tenantId, dryRun: false });
+        console.log(
+          `[bridge] daily FM sync (pantry): pantries(+${p.stats.pantries.inserted}/~${p.stats.pantries.updated}) ` +
+          `menu(+${p.stats.menuItems.inserted}/~${p.stats.menuItems.updated}/-${p.stats.menuItems.deactivated}) ` +
+          `rooms(+${p.stats.locations.inserted}/~${p.stats.locations.updated}/-${p.stats.locations.deactivated}) skipped=${p.skipped.length}`
+        );
+        if (p.skipped.length) p.skipped.forEach((s) => console.warn('   [skip] ' + s));
+      } catch (e) {
+        console.error('[bridge] daily FM sync (pantry) FAILED:', e && e.message);
       }
       arm(); // re-arm for the next day regardless of outcome
     }, delay);

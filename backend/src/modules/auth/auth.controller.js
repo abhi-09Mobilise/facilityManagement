@@ -8,6 +8,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { issueToken, consumeToken, markUsed } = require('../../utils/passwordResetTokens');
 const mailer = require('../../utils/mailer');
+const config = require('../../config');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -188,8 +189,10 @@ exports.me = asyncHandler(async function (req, res) {
   return ok(res, rows[0]);
 });
 
-// POST /api/auth/logout - JWT is stateless, parity endpoint only.
+// POST /api/auth/logout - JWT is stateless; also clears the Embassy SSO
+// session cookie (if any) so cookie-based SSO sessions truly end.
 exports.logout = function (_req, res) {
+  res.clearCookie(config.sso.cookieName, { path: '/' });
   return ok(res, null, 'Logged out');
 };
 

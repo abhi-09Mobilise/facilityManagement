@@ -18,6 +18,8 @@ export interface Rating {
   created_at: string;
 }
 
+export interface TagSuggestion { tag: string; count: number; }
+
 export interface CreateRatingPayload {
   booking_id: number;
   stars: number;         // 1-5
@@ -26,6 +28,13 @@ export interface CreateRatingPayload {
 }
 
 export const ratingsApi = {
+  // Quick-tag suggestions for the rate form (tenant's own tags + starters).
+  // Empty q returns the top tags used as clickable chips.
+  tags(q = '', limit = 12) {
+    return api
+      .get<ApiEnvelope<TagSuggestion[]>>('/ratings/tags', { params: { q, limit } })
+      .then((r) => r.data);
+  },
   // Returns the caller's existing rating for this booking, or `null` if
   // they haven't rated yet. 404-shaped responses from the backend (not
   // the user's booking) also come back as `rating: null`.

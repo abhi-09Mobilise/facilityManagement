@@ -17,6 +17,33 @@ function parseTenantMap(raw) {
   return out;
 }
 
+// SSO integrator registry. One entry per app that can hand users into FMS.
+// Each new app = add its slug to SSO_APP_IDS and set SSO_<SLUG>_* env vars.
+// Embassy keeps its original EMBASSY_* vars (no .env churn for it).
+function ssoAppFromEnv(id) {
+  const U = id.toUpperCase();
+  return {
+    alg:           process.env[`SSO_${U}_ALG`] || 'HS256',           // HS256 (shared secret) or RS256 (public key)
+    secret:        process.env[`SSO_${U}_SECRET`] || '',
+    publicKey:    (process.env[`SSO_${U}_PUBLIC_KEY`] || '').replace(/\\n/g, '\n') || null,
+    issuer:        process.env[`SSO_${U}_ISSUER`] || id,
+    audience:      process.env[`SSO_${U}_AUDIENCE`] || 'fms',
+    identityClaim: process.env[`SSO_${U}_IDENTITY`] || 'email',       // which JWT claim identifies the user
+    resolveBy:     process.env[`SSO_${U}_RESOLVE_BY`] || 'email',     // 'email' | 'external_id'
+    postLoginPath: process.env[`SSO_${U}_POST_LOGIN`] || process.env.SSO_POST_LOGIN_PATH || '/overview',
+    enabled:       String(process.env[`SSO_${U}_ENABLED`] || 'true').toLowerCase() !== 'false',
+  };
+}
+function buildSsoApps() {
+  const apps = {};
+  // Every app (Embassy included) comes from SSO_APP_IDS + its SSO_<SLUG>_* vars.
+  for (const raw of String(process.env.SSO_APP_IDS || '').split(',')) {
+    const id = raw.trim().toLowerCase();
+    if (id) apps[id] = ssoAppFromEnv(id);
+  }
+  return apps;
+}
+
 const config = {
   port: parseInt(process.env.PORT || '4000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -51,6 +78,28 @@ const config = {
     // Clock skew tolerance between Embassy's server clock and FMS's.
     // ±60 seconds is standard; raise if servers aren't NTP-synced.
     clockToleranceSec: parseInt(process.env.EMBASSY_CLOCK_TOLERANCE_SEC || '60', 10),
+    // Embassy's REST base for server-to-server calls made BY FMS (pantry
+    // orders: POST <apiUrl>/fms/pantry/order). Authenticated with the same
+    // shared secret, sent as X-FMS-Secret. Empty -> ordering is disabled.
+    //   dev:  https://embassydev.mobilisepro.com/be/api
+    //   prod: https://embassy.mobilisepro.com/be/api   (confirm with Embassy team)
+    apiUrl:       String(process.env.EMBASSY_API_URL || '').replace(/\/+$/, ''),
+    apiTimeoutMs: parseInt(process.env.EMBASSY_API_TIMEOUT_MS || '8000', 10),
+  },
+  // Embassy SSO handshake landing (POST /api/sso/embassy + GET .../land).
+  // publicOrigin is the browser-facing FMS origin (SPA + API same origin behind
+  // nginx). In local dev set FMS_PUBLIC_ORIGIN=http://localhost:5173 and
+  // SSO_COOKIE_SECURE=false (Secure cookies won't set over plain http).
+  sso: {
+    publicOrigin: process.env.FMS_PUBLIC_ORIGIN || 'https://fmsdev.onmobilise.com',
+    postLoginPath: process.env.SSO_POST_LOGIN_PATH || '/overview', // default; overridable per app
+    stTtlSec:     parseInt(process.env.SSO_ST_TTL_SEC || '120', 10),
+    cookieName:   process.env.SSO_COOKIE_NAME || 'fm_session',
+    cookieSecure: String(process.env.SSO_COOKIE_SECURE || 'true').toLowerCase() !== 'false',
+    maxHandshakeAgeSec: parseInt(process.env.SSO_MAX_HANDSHAKE_AGE_SEC || '300', 10), // ≤ 5 min
+    clockToleranceSec: parseInt(process.env.SSO_CLOCK_TOLERANCE_SEC || '60', 10),     // ±60s skew
+    // Per-app registry. Routes: POST /api/sso/<slug> + GET /api/sso/<slug>/land.
+    apps: buildSsoApps(),
   },
   uploads: {
     dir: process.env.UPLOAD_DIR || './uploads',

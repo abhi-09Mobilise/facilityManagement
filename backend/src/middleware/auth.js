@@ -8,12 +8,27 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 
+// Read one cookie value from the raw Cookie header (no cookie-parser dep).
+function readCookie(req, name) {
+  const raw = req.headers && req.headers.cookie;
+  if (!raw) return null;
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > -1 && part.slice(0, i).trim() === name) {
+      const v = part.slice(i + 1).trim();
+      try { return decodeURIComponent(v); } catch { return v; }
+    }
+  }
+  return null;
+}
+
 function authRequired(req, res, next) {
-  const header = req.headers.authorization || '';
-  const parts = header.split(' ');
-  const scheme = parts[0];
-  const token = parts[1];
-  if (scheme !== 'Bearer' || !token) {
+  const parts = (req.headers.authorization || '').split(' ');
+  // Prefer Authorization: Bearer (normal login); fall back to the Embassy SSO
+  // session cookie (set by GET /api/sso/:app/land).
+  let token = (parts[0] === 'Bearer' && parts[1]) ? parts[1] : null;
+  if (!token) token = readCookie(req, config.sso.cookieName);
+  if (!token) {
     return res.status(401).json({ status: false, msg: 'Missing bearer token' });
   }
   try {

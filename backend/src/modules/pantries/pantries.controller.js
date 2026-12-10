@@ -17,7 +17,7 @@ const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull } = require('../../utils/tenantScope');
 
 async function ownsPantry(req, pantryId) {
-  const rows = await query('SELECT id, tenant_id FROM `pantries` WHERE id = ? LIMIT 1', [pantryId]);
+  const rows = await query('SELECT id, tenant_id, source_system FROM `pantries` WHERE id = ? LIMIT 1', [pantryId]);
   if (rows.length === 0) return null;
   if (req.user.role !== 'super_admin' && rows[0].tenant_id !== req.user.tenant_id) return null;
   return rows[0];
@@ -37,10 +37,12 @@ exports.list = asyncHandler(async function (req, res) {
   if (siteId) params.push(siteId);
 
   const rows = await query(
-    'SELECT p.id, p.tenant_id, p.site_id, s.name AS site_name, p.name, p.status, ' +
+    'SELECT p.id, p.tenant_id, p.site_id, s.name AS site_name, p.floor_id, fl.name AS floor_name, ' +
+    '       p.name, p.status, p.source_system, ' +
     '       (SELECT COUNT(*) FROM `pantry_menu_items` mi WHERE mi.pantry_id = p.id AND mi.status = 1) AS menu_count ' +
     '  FROM `pantries` p ' +
     '  INNER JOIN `sites` s ON s.id = p.site_id ' +
+    '  LEFT JOIN `floors` fl ON fl.id = p.floor_id ' +
     ' WHERE p.trash = 0' + tenantClause + siteClause +
     ' ORDER BY s.name, p.name',
     params
@@ -56,9 +58,11 @@ exports.getOne = asyncHandler(async function (req, res) {
   if (!owner) return notFound(res, 'Pantry not found');
 
   const rows = await query(
-    'SELECT p.id, p.tenant_id, p.site_id, s.name AS site_name, p.name, p.status ' +
+    'SELECT p.id, p.tenant_id, p.site_id, s.name AS site_name, p.floor_id, fl.name AS floor_name, ' +
+    '       p.name, p.status, p.source_system ' +
     '  FROM `pantries` p ' +
     '  INNER JOIN `sites` s ON s.id = p.site_id ' +
+    '  LEFT JOIN `floors` fl ON fl.id = p.floor_id ' +
     ' WHERE p.id = ? AND p.trash = 0 LIMIT 1',
     [id]
   );
@@ -68,7 +72,16 @@ exports.getOne = asyncHandler(async function (req, res) {
     '  FROM `pantry_menu_items` WHERE pantry_id = ? ORDER BY name',
     [id]
   );
-  return ok(res, { ...rows[0], menu: items });
+  // Rooms this pantry serves (synced from Embassy; migration 055). Empty for
+  // hand-created pantries.
+  const locations = await query(
+    'SELECT pl.id, pl.name, pl.site_id, pl.floor_id, fl.name AS floor_name, pl.is_wildcard, pl.status ' +
+    '  FROM `pantry_locations` pl ' +
+    '  LEFT JOIN `floors` fl ON fl.id = pl.floor_id ' +
+    ' WHERE pl.pantry_id = ? ORDER BY pl.is_wildcard DESC, fl.name, pl.name',
+    [id]
+  );
+  return ok(res, { ...rows[0], menu: items, locations });
 });
 
 // POST /pantries
@@ -142,6 +155,11 @@ exports.replaceMenu = asyncHandler(async function (req, res) {
   if (id === null) return fail(res, 'Invalid id', 400);
   const owner = await ownsPantry(req, id);
   if (!owner) return notFound(res, 'Pantry not found');
+  // A synced pantry's menu is owned by the source system (the Embassy sync
+  // rewrites it daily); editing it here would be silently undone.
+  if (owner.source_system) {
+    return fail(res, 'This pantry\'s menu is synced from ' + owner.source_system + ' and cannot be edited here.', 409);
+  }
   const items = Array.isArray((req.body || {}).items) ? req.body.items : [];
 
   await withTransaction(async function (conn) {

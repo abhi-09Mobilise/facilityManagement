@@ -8,6 +8,8 @@ interface AuthCtx {
   login: (p: LoginPayload) => Promise<void>;
   register: (p: RegisterPayload) => Promise<void>;
   logout: () => void;
+  // Store a session obtained elsewhere (SSO landing) exactly like login does.
+  setSession: (token: string, user: CurrentUser) => void;
 }
 
 const Ctx = createContext<AuthCtx | undefined>(undefined);
@@ -44,13 +46,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.data.user);
   }
 
+  function setSession(token: string, u: CurrentUser) {
+    persist(token, u);
+    setUser(u);
+  }
+
   function logout() {
     localStorage.removeItem('fm_token');
     localStorage.removeItem('fm_user');
     setUser(null);
   }
 
-  return <Ctx.Provider value={{ user, loading, login, register, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, login, register, logout, setSession }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

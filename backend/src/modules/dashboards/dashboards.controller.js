@@ -1180,15 +1180,20 @@ function computeTopTagPerFacility(tagRows) {
       perFacility.set(row.facility_id, bucket);
     }
     for (const t of tags) {
-      bucket.set(t, (bucket.get(t) || 0) + 1);
+      // Tags are free-form (utils/ratingTags.js): count case-insensitively and
+      // show the spelling seen first.
+      const key = String(t).trim().toLowerCase();
+      if (!key) continue;
+      const cur = bucket.get(key);
+      if (cur) cur.count++; else bucket.set(key, { label: String(t).trim(), count: 1 });
     }
   }
   const top = new Map();
   for (const [facilityId, bucket] of perFacility) {
     let bestTag = '';
     let bestCount = 0;
-    for (const [tag, count] of bucket) {
-      if (count > bestCount) { bestCount = count; bestTag = tag; }
+    for (const [, v] of bucket) {
+      if (v.count > bestCount) { bestCount = v.count; bestTag = v.label; }
     }
     if (bestTag) top.set(facilityId, bestTag);
   }

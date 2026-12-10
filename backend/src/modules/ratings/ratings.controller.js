@@ -17,6 +17,21 @@
 const { query } = require('../../db/pool');
 const { ok, fail, created } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
+const { intOrNull } = require('../../utils/tenantScope');
+const ratingTags = require('../../utils/ratingTags');
+const feedbackWebhook = require('../../utils/feedbackWebhook');
+
+// GET /api/ratings/tags?q=fo&limit=12
+// Quick-tag suggestions for the rate form: the caller's tenant's own tags
+// (with usage counts, most used first) plus the starter set. Empty q returns
+// the top tags, used as the clickable chips. See utils/ratingTags.js.
+exports.tags = asyncHandler(async function (req, res) {
+  const tenantId = req.user.role === 'super_admin'
+    ? intOrNull(req.query.tenant_id)
+    : req.user.tenant_id;
+  const list = await ratingTags.suggest(tenantId, String(req.query.q || ''), req.query.limit);
+  return ok(res, list);
+});
 
 // GET /api/ratings/mine/:bookingId
 // Returns the caller's existing rating for the booking (if any). The
@@ -93,9 +108,9 @@ exports.create = asyncHandler(async function (req, res) {
   const comment = (typeof b.comment === 'string' && b.comment.trim())
     ? b.comment.trim().slice(0, 2000)
     : null;
-  const tagsJson = Array.isArray(b.tags) && b.tags.length > 0
-    ? JSON.stringify(b.tags.filter((t) => typeof t === 'string').slice(0, 10))
-    : null;
+  // Free-form tags, de-duplicated against the tenant's existing spellings
+  // (utils/ratingTags.js) so "Food Not Good" and "food not good" count as one.
+  const tagsJson = ratingTags.tagsToJson(await ratingTags.sanitizeTags(b.tags, bk.tenant_id));
 
   // Upsert — allow a user to update their existing rating without an
   // explicit edit flow. ON DUPLICATE KEY mirrors the UNIQUE on booking_id.
@@ -112,6 +127,9 @@ exports.create = asyncHandler(async function (req, res) {
     [bookingId]
   );
   const r = rRows[0];
+  // Push to Embassy's Feedback Management in the background (never blocks
+  // the user; jobs/feedbackSyncer.js retries anything that fails).
+  feedbackWebhook.notify(r.id);
   return created(res, {
     rating: {
       id: r.id,

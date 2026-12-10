@@ -47,6 +47,7 @@ router.post('/checkout',                                     ctrl.checkout);
 // identifies the booking + user (see utils/ratingToken.js). Rate limiter
 // above makes brute-forcing the signature impractical.
 router.get('/ratings/:token',                                ctrl.ratingBooking);
+router.get('/ratings/:token/tags',                           ctrl.ratingTags);
 router.post('/ratings/:token',                               ctrl.submitRating);
 
 // doc 11 - Kiosk booking (pick tenant -> organisation -> facility; identify by

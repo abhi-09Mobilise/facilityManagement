@@ -36,6 +36,7 @@ import LoginPage from '@/pages/auth/LoginPage';
 const RegisterPage        = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage  = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage   = lazy(() => import('@/pages/auth/ResetPasswordPage'));
+const SsoLandingPage      = lazy(() => import('@/pages/auth/SsoLandingPage'));
 
 // --- Lazy: public portal (anonymous visitors — different audience) ------
 const PublicLandingPage         = lazy(() => import('@/pages/public/PublicLandingPage'));
@@ -59,6 +60,7 @@ const RolePermissionsPage = lazy(() => import('@/pages/admin/permissions/RolePer
 const FacilityBookingPage = lazy(() => import('@/pages/facility/FacilityBookingPage'));
 const FacilityDetailPage  = lazy(() => import('@/pages/facility/FacilityDetailPage'));
 const MyBookingsPage      = lazy(() => import('@/pages/myBookings/MyBookingsPage'));
+const PantryOrderPage     = lazy(() => import('@/pages/pantry/PantryOrderPage'));
 
 // --- Lazy: approvals (approvers + admins) -------------------------------
 const ApprovalsInboxPage  = lazy(() => import('@/pages/approvals/ApprovalsInboxPage'));
@@ -135,6 +137,8 @@ export default function App() {
             <Route path="/register"        element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password"  element={<ResetPasswordPage />} />
+            {/* SSO landing (Embassy etc.): /sso/:app?token=<st_token> -> validate -> signed in */}
+            <Route path="/sso/:app"        element={<SsoLandingPage />} />
 
             {/* M15 - QR arrival check-in (no auth, no AppLayout) */}
             <Route path="/checkin"                                  element={<CheckinPage />} />
@@ -178,6 +182,8 @@ export default function App() {
               <Route path="/facility"            element={<FacilityBookingPage />} />
               <Route path="/facility/type/:type" element={<FacilityDetailPage />} />
               <Route path="/my-bookings"         element={<MyBookingsPage />} />
+              {/* Pantry orders (FM -> Embassy). Accepts ?loc=<Embassy room id> for SSO preselection. */}
+              <Route path="/pantry"              element={<PantryOrderPage />} />
               <Route path="/approvals"           element={<ApprovalsInboxPage />} />
               <Route path="/approvals/act"       element={<ApprovalActPage />} />
               {/* F07 - reschedule / cancel via mail (booker landing) */}

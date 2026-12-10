@@ -11,6 +11,11 @@ export const authApi = {
   register(payload: RegisterPayload) {
     return api.post<ApiEnvelope<AuthResponse>>('/auth/register', payload).then(r => r.data);
   },
+  // SSO landing: exchange the single-use st_token (from /sso/:app?token=) for
+  // a normal FMS token + user. Backend: POST /api/sso/:app/validate.
+  ssoValidate(app: string, token: string) {
+    return api.post<ApiEnvelope<AuthResponse>>(`/sso/${encodeURIComponent(app)}/validate`, { token }).then(r => r.data);
+  },
   me() {
     return api.get<ApiEnvelope<CurrentUser>>('/auth/me').then(r => r.data);
   },

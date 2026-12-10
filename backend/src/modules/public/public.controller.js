@@ -14,6 +14,8 @@ const checkinWindow = require('../../utils/checkinWindow');  // M15
 const graceConfig = require('../../utils/graceConfig');      // M3 grace resolution
 const mailer = require('../../utils/mailer');               // M15 check-in/out emails
 const ratingToken = require('../../utils/ratingToken');     // email-driven feedback
+const ratingTags = require('../../utils/ratingTags');       // quick-tag suggestions / normalisation
+const feedbackWebhook = require('../../utils/feedbackWebhook'); // FM -> Embassy feedback push
 const bookingsCtrl = require('../bookings/bookings.controller'); // reuse booking engine (doc 11 kiosk)
 
 async function resolveTenant(slug) {
@@ -397,6 +399,19 @@ exports.ratingBooking = asyncHandler(async function (req, res) {
 
 // POST /public/ratings/:token
 // Body: { stars, comment?, tags? }
+// GET /public/ratings/:token/tags?q=
+// Quick-tag suggestions for the email rate page, scoped to the booking's
+// tenant. The token is the only credential, same as the other two routes.
+exports.ratingTags = asyncHandler(async function (req, res) {
+  const check = ratingToken.verify(req.params.token);
+  if (!check.ok) return fail(res, 'Invalid or expired rating link', 400);
+  const { b: bookingId, u: userId } = check.payload;
+  const rows = await query('SELECT tenant_id FROM `bookings` WHERE id = ? AND user_id = ? LIMIT 1', [bookingId, userId]);
+  if (rows.length === 0) return notFound(res, 'Booking not found');
+  const list = await ratingTags.suggest(rows[0].tenant_id, String(req.query.q || ''), req.query.limit);
+  return ok(res, list);
+});
+
 exports.submitRating = asyncHandler(async function (req, res) {
   const check = ratingToken.verify(req.params.token);
   if (!check.ok) return fail(res, 'Invalid or expired rating link', 400);
@@ -424,9 +439,8 @@ exports.submitRating = asyncHandler(async function (req, res) {
   const comment = (typeof body.comment === 'string' && body.comment.trim())
     ? body.comment.trim().slice(0, 2000)
     : null;
-  const tagsJson = Array.isArray(body.tags) && body.tags.length > 0
-    ? JSON.stringify(body.tags.filter((t) => typeof t === 'string').slice(0, 10))
-    : null;
+  // Same normalisation as the signed-in path (utils/ratingTags.js).
+  const tagsJson = ratingTags.tagsToJson(await ratingTags.sanitizeTags(body.tags, bk.tenant_id));
 
   await query(
     'INSERT INTO `facility_ratings` ' +
@@ -435,6 +449,8 @@ exports.submitRating = asyncHandler(async function (req, res) {
     'ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment), tags = VALUES(tags)',
     [bookingId, bk.facility_id, bk.tenant_id, bk.user_id, stars, comment, tagsJson]
   );
+  const saved = await query('SELECT id FROM `facility_ratings` WHERE booking_id = ? LIMIT 1', [bookingId]);
+  if (saved.length) feedbackWebhook.notify(saved[0].id); // background push to Embassy
 
   return ok(res, { ok: true }, 'Thanks for your feedback!');
 });

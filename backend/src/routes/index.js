@@ -5,6 +5,9 @@ const router = express.Router();
 
 router.use('/auth', require('../modules/auth/auth.routes'));
 
+// SSO — per-app (POST /api/sso/:app handshake + GET /api/sso/:app/land landing)
+router.use('/sso', require('../modules/auth/sso.routes'));
+
 // Super-admin owned
 router.use('/tenants', require('../modules/tenants/tenants.routes'));
 router.use('/lookups', require('../modules/lookups/lookups.routes'));
@@ -19,6 +22,7 @@ router.use('/facilities',         require('../modules/facilities/facilities.rout
 router.use('/departments',        require('../modules/departments/departments.routes'));
 router.use('/meal-times',         require('../modules/mealTimes/mealTimes.routes'));
 router.use('/pantries',           require('../modules/pantries/pantries.routes'));  // F06
+router.use('/pantry-orders',      require('../modules/pantryOrders/pantryOrders.routes'));  // FM -> Embassy pantry orders
 
 // Bookings (employee-driven) + approvals inbox
 router.use('/bookings',  require('../modules/bookings/bookings.routes'));
@@ -35,6 +39,9 @@ router.use('/uploads', require('../modules/uploads/uploads.routes'));
 
 // Cron-driven side jobs (gated by CRON_SECRET, no user auth)
 router.use('/cron', require('../modules/cron/cron.routes'));
+
+// Inbound webhooks from external systems (gated by a shared secret, no user auth)
+router.use('/webhooks', require('../modules/webhooks/webhooks.routes'));
 
 // Admin dashboards (super_admin + tenant_admin)
 router.use('/dashboards', require('../modules/dashboards/dashboards.routes'));
