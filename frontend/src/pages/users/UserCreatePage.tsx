@@ -24,9 +24,11 @@ import PersonIcon from '@mui/icons-material/Person';
 import { useNavigate } from 'react-router-dom';
 import { usersApi } from '@/api/users.api';
 import { sitesApi } from '@/api/sites.api';
+import { customersApi } from '@/api/customers.api';
 import { departmentsApi } from '@/api/departments.api';
 import { useTenantScope } from '@/context/TenantScopeContext';
 import { useAuth } from '@/context/AuthContext';
+import type { Customer } from '@/types';
 import type { Department, Role, Site } from '@/types';
 
 type UserKind = 'manager' | 'employee';
@@ -34,6 +36,7 @@ type UserKind = 'manager' | 'employee';
 interface FormState {
   // Step 1-3
   site_id: number | '';
+  customer_id: number | '';   // 060
   department_id: number | '';
   user_kind: UserKind;
 
@@ -53,7 +56,7 @@ interface FormState {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const INITIAL: FormState = {
-  site_id: '', department_id: '',
+  site_id: '', department_id: '', customer_id: '',
   user_kind: 'employee',
   username: '',
   name: '', lname: '', email: '', mobile: '',
@@ -85,6 +88,14 @@ export default function UserCreatePage() {
       .catch(() => {})
       .finally(() => setLoadingSites(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope.tenantId, scope.organisationId]);
+
+  // 060: customers of the scoped organisation (optional for the user).
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  useEffect(() => {
+    customersApi.list({ limit: 200, tenant_id: scope.tenantId ?? undefined, organisation_id: scope.organisationId ?? undefined })
+      .then((r) => setCustomers(r.data?.data || []))
+      .catch(() => setCustomers([]));
   }, [scope.tenantId, scope.organisationId]);
 
   // Departments are site-scoped (migration 015 + the recent controller update).
@@ -171,6 +182,7 @@ export default function UserCreatePage() {
         designation: form.designation || undefined,
         department_id: form.department_id === '' ? null : form.department_id,
         site_id: form.site_id === '' ? null : form.site_id,
+        customer_id: form.customer_id === '' ? null : form.customer_id,
         role: form.role,
         status: form.status ? 1 : 0,
         is_approved: form.is_approved ? 1 : 0,
@@ -200,6 +212,17 @@ export default function UserCreatePage() {
             {/* ---- Step 1: Site ---- */}
             <Box>
               <StepHeader n={1} label="Pick a site" done={step1Done} />
+              {customers.length > 0 && (
+                <TextField
+                  select fullWidth label="Customer" sx={{ mb: 2 }}
+                  value={form.customer_id}
+                  onChange={(e) => setForm((f) => ({ ...f, customer_id: e.target.value === '' ? '' : Number(e.target.value) }))}
+                  helperText="Optional — the customer this user belongs to (required for a customer admin)."
+                >
+                  <MenuItem value="">— No customer —</MenuItem>
+                  {customers.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+                </TextField>
+              )}
               <TextField
                 select required fullWidth label="Site"
                 value={form.site_id}

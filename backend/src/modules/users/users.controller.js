@@ -17,15 +17,18 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Role catalog (kept in one place). After migration 039 the enum is:
 //   super_admin | tenant_admin | org_admin | approver | employee
-const VALID_ROLES = ['super_admin', 'tenant_admin', 'org_admin', 'approver', 'employee'];
-const TENANT_ADMIN_ASSIGNABLE = ['employee', 'approver', 'org_admin'];
-// org_admins can only create employees or approvers within their org.
-const ORG_ADMIN_ASSIGNABLE = ['employee', 'approver'];
+const VALID_ROLES = ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin', 'approver', 'employee'];
+const TENANT_ADMIN_ASSIGNABLE = ['employee', 'approver', 'customer_admin', 'org_admin'];
+// org_admins can create customer_admins, approvers or employees within their org.
+const ORG_ADMIN_ASSIGNABLE = ['employee', 'approver', 'customer_admin'];
+// customer_admins (060) can only create employees or approvers within their customer.
+const CUSTOMER_ADMIN_ASSIGNABLE = ['employee', 'approver'];
 
 // Roles for which is_approver must be flipped on automatically. Extending
 // migration 020's rule to cover org_admin / tenant_admin / super_admin who
 // can all sit on facility approval chains.
-const APPROVER_ROLES = new Set(['approver', 'org_admin', 'tenant_admin', 'super_admin']);
+const APPROVER_ROLES = new Set(['approver', 'customer_admin', 'org_admin', 'tenant_admin', 'super_admin']);
+const { scopeCustomerWhere, effectiveCustomerId, loadCustomer, isCustomerScoped } = require('../../utils/customerScope');
 
 function effectiveTenantId(req, fallback) {
   if (req.user.role === 'super_admin') {
@@ -71,6 +74,12 @@ exports.list = asyncHandler(async function (req, res) {
     where.push(orgScope.sql.replace(/^\s*AND\s+/, ''));
     params.push(...orgScope.params);
   }
+  // 060: customer_admin sees only their customer's users; admins may filter.
+  const custScope = scopeCustomerWhere(req, 'u.customer_id');
+  if (custScope.sql) {
+    where.push(custScope.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScope.params);
+  }
 
   // Free-text search: username, full name (name + lname), email, designation.
   // LIKE wildcards in the user's q are escaped so typing '%' / '_' doesn't
@@ -104,14 +113,15 @@ exports.list = asyncHandler(async function (req, res) {
 console.log("params," ,params)
 
   const rows = await query(
-    'SELECT u.id, u.tenant_id, u.organisation_id, u.username, u.name, u.lname, u.email, u.mobile, ' +
+    'SELECT u.id, u.tenant_id, u.organisation_id, u.customer_id, u.username, u.name, u.lname, u.email, u.mobile, ' +
     '       u.designation, u.role, u.status, u.is_approved, u.is_approver, u.created_at, ' +
     '       u.department_id, u.site_id, ' +
-    '       d.name AS department_name, s.name AS site_name, o.name AS organisation_name ' +
+    '       d.name AS department_name, s.name AS site_name, o.name AS organisation_name, c.name AS customer_name ' +
     '  FROM `users` u ' +
     '  LEFT JOIN `departments` d ON d.id = u.department_id ' +
     '  LEFT JOIN `sites`       s ON s.id = u.site_id ' +
     '  LEFT JOIN `organisations` o ON o.id = u.organisation_id ' +
+    '  LEFT JOIN `customers`   c ON c.id = u.customer_id ' +
     ' WHERE ' + whereSql +
     ' ORDER BY u.id DESC ' +
     ` LIMIT ${limit} OFFSET ${offset}`,
@@ -150,7 +160,11 @@ exports.create = asyncHandler(async function (req, res) {
   //   super_admin  → any role
   //   tenant_admin → org_admin | approver | employee (not tenant_admin, not super_admin)
   //   org_admin    → approver  | employee (never siblings or above)
-  if (req.user.role === 'org_admin') {
+  if (req.user.role === 'customer_admin') {
+    if (!CUSTOMER_ADMIN_ASSIGNABLE.includes(requestedRole)) {
+      return fail(res, 'customer_admin cannot create ' + requestedRole + ' users', 403);
+    }
+  } else if (req.user.role === 'org_admin') {
     if (!ORG_ADMIN_ASSIGNABLE.includes(requestedRole)) {
       return fail(res, 'org_admin cannot create ' + requestedRole + ' users', 403);
     }
@@ -167,7 +181,7 @@ exports.create = asyncHandler(async function (req, res) {
   //   others     → body-provided, must belong to the tenant (validated below)
   //                super_admin creating a super_admin can pass null
   let organisationId;
-  if (req.user.role === 'org_admin') {
+  if (req.user.role === 'org_admin' || req.user.role === 'customer_admin') {
     organisationId = req.user.organisation_id || null;
     if (organisationId === null) {
       return fail(res, 'Caller has no organisation', 400);
@@ -194,6 +208,16 @@ exports.create = asyncHandler(async function (req, res) {
     }
   }
 
+  // 060: customer — forced for customer_admin, optional for admins; must sit
+  // under the chosen organisation.
+  const customerId = effectiveCustomerId(req, b.customer_id);
+  if (customerId !== null) {
+    const cust = await loadCustomer(customerId, tenantId, organisationId);
+    if (!cust) return fail(res, 'customer_id is not valid for this organisation', 422);
+  } else if (isCustomerScoped(req)) {
+    return fail(res, 'Caller has no customer', 400);
+  }
+
   // Validate department + site belong to the same tenant
   const deptId = intOrNull(b.department_id);
   const siteId = intOrNull(b.site_id);
@@ -216,11 +240,11 @@ exports.create = asyncHandler(async function (req, res) {
   const hash = await bcrypt.hash(password, 10);
   const r = await execute(
     'INSERT INTO `users` ' +
-    '   (tenant_id, organisation_id, department_id, site_id, username, password, name, lname, email, mobile, ' +
+    '   (tenant_id, organisation_id, customer_id, department_id, site_id, username, password, name, lname, email, mobile, ' +
     '    designation, role, status, is_approved, is_approver, trash) ' +
-    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
     [
-      tenantId, organisationId, deptId, siteId,
+      tenantId, organisationId, customerId, deptId, siteId,
       username, hash,
       b.name || null, b.lname || null,
       b.email || null, b.mobile || null,
@@ -265,7 +289,7 @@ exports.update = asyncHandler(async function (req, res) {
   if (b.email && !EMAIL_RE.test(b.email)) return fail(res, 'Email is not valid', 422);
 
   const target = (await query(
-    'SELECT id, tenant_id, organisation_id, role FROM `users` WHERE id = ? AND trash = 0 LIMIT 1',
+    'SELECT id, tenant_id, organisation_id, customer_id, role FROM `users` WHERE id = ? AND trash = 0 LIMIT 1',
     [id]
   ))[0];
   if (!target) return fail(res, 'User not found', 404);
@@ -273,8 +297,16 @@ exports.update = asyncHandler(async function (req, res) {
   if (req.user.role !== 'super_admin' && target.tenant_id !== req.user.tenant_id) {
     return fail(res, 'Forbidden', 403);
   }
-  // org_admin: extra scoping — target must live in the same org.
-  if (req.user.role === 'org_admin') {
+  // customer_admin (060): target must live in the same customer and be below them.
+  if (req.user.role === 'customer_admin') {
+    if (target.customer_id !== req.user.customer_id) {
+      return fail(res, 'Forbidden', 403);
+    }
+    if (!CUSTOMER_ADMIN_ASSIGNABLE.includes(target.role)) {
+      return fail(res, 'customer_admin cannot modify ' + target.role + ' users', 403);
+    }
+  } else if (req.user.role === 'org_admin') {
+    // org_admin: extra scoping — target must live in the same org.
     if (target.organisation_id !== req.user.organisation_id) {
       return fail(res, 'Forbidden', 403);
     }
@@ -291,7 +323,11 @@ exports.update = asyncHandler(async function (req, res) {
     if (!VALID_ROLES.includes(b.role)) {
       return fail(res, 'role must be one of: ' + VALID_ROLES.join(', '), 422);
     }
-    if (req.user.role === 'org_admin') {
+    if (req.user.role === 'customer_admin') {
+      if (!CUSTOMER_ADMIN_ASSIGNABLE.includes(b.role)) {
+        return fail(res, 'customer_admin cannot assign ' + b.role + ' role', 403);
+      }
+    } else if (req.user.role === 'org_admin') {
       if (!ORG_ADMIN_ASSIGNABLE.includes(b.role)) {
         return fail(res, 'org_admin cannot assign ' + b.role + ' role', 403);
       }
@@ -315,6 +351,15 @@ exports.update = asyncHandler(async function (req, res) {
     if (err) return fail(res, err, 422);
   }
 
+  // 060: admins may (re)assign the customer; customer_admin cannot move users.
+  let customerPatch = null;
+  if (!isCustomerScoped(req) && b.customer_id !== undefined && b.customer_id !== null && b.customer_id !== '') {
+    const cid = intOrNull(b.customer_id);
+    const cust = await loadCustomer(cid, target.tenant_id, target.organisation_id);
+    if (!cust) return fail(res, 'customer_id is not valid for this organisation', 422);
+    customerPatch = cid;
+  }
+
   await execute(
     'UPDATE `users` ' +
     '   SET name          = COALESCE(?, name), ' +
@@ -324,6 +369,7 @@ exports.update = asyncHandler(async function (req, res) {
     '       designation   = COALESCE(?, designation), ' +
     '       department_id = COALESCE(?, department_id), ' +
     '       site_id       = COALESCE(?, site_id), ' +
+    '       customer_id   = COALESCE(?, customer_id), ' +
     '       role          = COALESCE(?, role), ' +
     '       status        = COALESCE(?, status), ' +
     '       is_approved   = COALESCE(?, is_approved), ' +
@@ -332,7 +378,7 @@ exports.update = asyncHandler(async function (req, res) {
     [
       b.name || null, b.lname || null, b.email || null, b.mobile || null,
       b.designation || null,
-      deptId, siteId,
+      deptId, siteId, customerPatch,
       newRole,
       intOrNull(b.status), intOrNull(b.is_approved), isApproverPatch,
       id,
@@ -348,10 +394,11 @@ exports.getOne = asyncHandler(async function (req, res) {
   if (id === null) return fail(res, 'Invalid id', 400);
 
   const rows = await query(
-    'SELECT u.id, u.tenant_id, u.organisation_id, u.department_id, u.site_id, u.username, u.name, u.lname, ' +
+    'SELECT u.id, u.tenant_id, u.organisation_id, u.customer_id, u.department_id, u.site_id, u.username, u.name, u.lname, ' +
     '       u.email, u.mobile, u.designation, u.role, u.status, u.is_approved, u.is_approver, u.created_at, ' +
-    '       d.name AS department_name, s.name AS site_name, o.name AS organisation_name ' +
+    '       d.name AS department_name, s.name AS site_name, o.name AS organisation_name, c.name AS customer_name ' +
     '  FROM `users` u ' +
+    '  LEFT JOIN `customers`   c ON c.id = u.customer_id ' +
     '  LEFT JOIN `departments` d ON d.id = u.department_id ' +
     '  LEFT JOIN `sites`       s ON s.id = u.site_id ' +
     '  LEFT JOIN `organisations` o ON o.id = u.organisation_id ' +
@@ -366,6 +413,10 @@ exports.getOne = asyncHandler(async function (req, res) {
   }
   // org_admin can only see users in their own org
   if (req.user.role === 'org_admin' && row.organisation_id !== req.user.organisation_id) {
+    return fail(res, 'Forbidden', 403);
+  }
+  // customer_admin can only see users in their own customer
+  if (req.user.role === 'customer_admin' && row.customer_id !== req.user.customer_id) {
     return fail(res, 'Forbidden', 403);
   }
 
@@ -393,6 +444,11 @@ exports.approvers = asyncHandler(async function (req, res) {
   if (orgScope.sql) {
     where.push(orgScope.sql.replace(/^\s*AND\s+/, ''));
     params.push(...orgScope.params);
+  }
+  const custScopeA = scopeCustomerWhere(req, 'u.customer_id');
+  if (custScopeA.sql) {
+    where.push(custScopeA.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScopeA.params);
   }
 
   // Optional cascade filters used by the per-facility chain editor:
@@ -458,7 +514,7 @@ exports.remove = asyncHandler(async function (req, res) {
   if (id === null) return fail(res, 'id is required', 422);
 
   const target = (await query(
-    'SELECT id, tenant_id, organisation_id, role FROM `users` WHERE id = ? AND trash = 0 LIMIT 1',
+    'SELECT id, tenant_id, organisation_id, customer_id, role FROM `users` WHERE id = ? AND trash = 0 LIMIT 1',
     [id]
   ))[0];
   if (!target) return fail(res, 'User not found', 404);
@@ -466,7 +522,14 @@ exports.remove = asyncHandler(async function (req, res) {
   if (req.user.role !== 'super_admin' && target.tenant_id !== req.user.tenant_id) {
     return fail(res, 'Forbidden', 403);
   }
-  if (req.user.role === 'org_admin') {
+  if (req.user.role === 'customer_admin') {
+    if (target.customer_id !== req.user.customer_id) {
+      return fail(res, 'Forbidden', 403);
+    }
+    if (!CUSTOMER_ADMIN_ASSIGNABLE.includes(target.role)) {
+      return fail(res, 'customer_admin cannot delete ' + target.role + ' users', 403);
+    }
+  } else if (req.user.role === 'org_admin') {
     if (target.organisation_id !== req.user.organisation_id) {
       return fail(res, 'Forbidden', 403);
     }

@@ -25,7 +25,9 @@ import { useAuth } from '@/context/AuthContext';
 // Ordered list of tabs. The `segment` matches the URL under /admin/masters/.
 const TABS: { segment: string; label: string }[] = [
   { segment: 'organisations', label: 'Organisations' },
+  { segment: 'customers',     label: 'Customers' },   // 060
   { segment: 'sites',         label: 'Sites' },
+  { segment: 'blocks',        label: 'Blocks' },      // 060
   { segment: 'buildings',     label: 'Buildings' },
   { segment: 'floors',        label: 'Floors' },
   { segment: 'facilities',    label: 'Facilities' },
@@ -59,7 +61,7 @@ function MastersShell() {
     <Box>
       <PageHeader
         title="Masters"
-        subtitle="One place to manage the tenant hierarchy — organisations, sites, buildings, floors, and facilities."
+        subtitle="One place to manage the tenant hierarchy — organisations, customers, sites, blocks, buildings, floors, and facilities."
       />
 
       <Paper sx={{ mb: 2 }}>

@@ -22,10 +22,11 @@ import type { Tenant } from '@/types';
 const ROLE_HEAD: Record<MatrixRole, string> = {
   tenant_admin: 'Tenant admin',
   org_admin: 'Org admin',
+  customer_admin: 'Customer admin',
   approver: 'Approver',
   employee: 'Employee',
 };
-const ROLE_ORDER: MatrixRole[] = ['employee', 'approver', 'org_admin', 'tenant_admin'];
+const ROLE_ORDER: MatrixRole[] = ['employee', 'approver', 'customer_admin', 'org_admin', 'tenant_admin'];
 const NEXT: Record<PermValue, PermValue> = { yes: 'team', team: 'no', no: 'yes' };
 
 function CellChip({ value, inherited, locked, onClick }: {

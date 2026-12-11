@@ -14,6 +14,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull, assertOwnership } = require('../../utils/tenantScope');
 const { scopeOrgWhere, effectiveOrgId, assertOrgScope } = require('../../utils/orgScope');
+const { scopeCustomerWhere, assertSiteCustomer } = require('../../utils/customerScope');
 
 exports.list = asyncHandler(async function (req, res) {
   const limit  = Math.max(1, Math.min(200, parseInt(req.query.limit || '50', 10)));
@@ -42,6 +43,15 @@ exports.list = asyncHandler(async function (req, res) {
   const siteId = intOrNull(req.query.site_id);
   if (siteId !== null) { where.push('b.site_id = ?'); params.push(siteId); }
 
+  // 060: block filter + customer scoping (via the parent site).
+  const blockId = intOrNull(req.query.block_id);
+  if (blockId !== null) { where.push('b.block_id = ?'); params.push(blockId); }
+  const custScope = scopeCustomerWhere(req, 's.customer_id');
+  if (custScope.sql) {
+    where.push(custScope.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScope.params);
+  }
+
   // Free-text search across name, code, address. LIKE wildcards escaped.
   const qRaw = String(req.query.q || '').trim();
   if (qRaw) {
@@ -52,17 +62,18 @@ exports.list = asyncHandler(async function (req, res) {
   const whereSql = where.join(' AND ');
 
   const total = (await query(
-    'SELECT COUNT(*) cnt FROM `buildings` b WHERE ' + whereSql,
+    'SELECT COUNT(*) cnt FROM `buildings` b LEFT JOIN `sites` s ON s.id = b.site_id WHERE ' + whereSql,
     params
   ))[0].cnt;
 
   const rows = await query(
-    'SELECT b.id, b.tenant_id, b.organisation_id, b.site_id, b.name, b.code, b.address, b.status, b.created_at, ' +
-    '       t.name AS tenant_name, s.name AS site_name, o.name AS organisation_name ' +
+    'SELECT b.id, b.tenant_id, b.organisation_id, b.site_id, b.block_id, b.name, b.code, b.address, b.status, b.created_at, ' +
+    '       t.name AS tenant_name, s.name AS site_name, o.name AS organisation_name, bl.name AS block_name, s.customer_id ' +
     '  FROM `buildings` b ' +
     '  LEFT JOIN `tenants`       t ON t.id = b.tenant_id ' +
     '  LEFT JOIN `sites`         s ON s.id = b.site_id ' +
     '  LEFT JOIN `organisations` o ON o.id = b.organisation_id ' +
+    '  LEFT JOIN `blocks`        bl ON bl.id = b.block_id ' +
     ' WHERE ' + whereSql +
     ` ORDER BY b.id LIMIT ${limit} OFFSET ${offset}`,
     params
@@ -84,6 +95,8 @@ exports.getOne = asyncHandler(async function (req, res) {
       return fail(res, 'Forbidden', 403);
     }
   }
+  const cs = await assertSiteCustomer(req, r.row.site_id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
   return ok(res, r.row);
 });
 
@@ -118,9 +131,19 @@ exports.create = asyncHandler(async function (req, res) {
     }
   }
 
+  const cs = await assertSiteCustomer(req, site.row.id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
+
+  // 060: optional block; must belong to the same site.
+  const blockId = intOrNull(b.block_id);
+  if (blockId !== null) {
+    const blk = await query('SELECT id FROM `blocks` WHERE id = ? AND site_id = ? AND trash = 0 LIMIT 1', [blockId, site.row.id]);
+    if (blk.length === 0) return fail(res, 'block_id is not valid for this site', 422);
+  }
+
   const r = await execute(
-    'INSERT INTO `buildings` (tenant_id, organisation_id, site_id, name, code, address) VALUES (?, ?, ?, ?, ?, ?)',
-    [tenantId, organisationId, site.row.id, b.name, b.code || null, b.address || null]
+    'INSERT INTO `buildings` (tenant_id, organisation_id, site_id, block_id, name, code, address) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [tenantId, organisationId, site.row.id, blockId, b.name, b.code || null, b.address || null]
   );
 
   return created(res, { id: r.insertId }, 'Building created');
@@ -140,16 +163,32 @@ exports.update = asyncHandler(async function (req, res) {
     }
   }
 
+  const cs = await assertSiteCustomer(req, r.row.site_id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
+
   const b = req.body || {};
+  // 060: block may be set / changed; must be a block of the same site. Floors
+  // under this building follow it.
+  let blockPatch = null;
+  if (b.block_id !== undefined && b.block_id !== null && b.block_id !== '') {
+    const blockId = intOrNull(b.block_id);
+    const blk = await query('SELECT id FROM `blocks` WHERE id = ? AND site_id = ? AND trash = 0 LIMIT 1', [blockId, r.row.site_id]);
+    if (blk.length === 0) return fail(res, 'block_id is not valid for this site', 422);
+    blockPatch = blockId;
+  }
   await execute(
     'UPDATE `buildings` SET ' +
     '  name    = COALESCE(?, name), ' +
     '  code    = COALESCE(?, code), ' +
     '  address = COALESCE(?, address), ' +
-    '  status  = COALESCE(?, status) ' +
+    '  status  = COALESCE(?, status), ' +
+    '  block_id = COALESCE(?, block_id) ' +
     'WHERE id = ?',
-    [b.name || null, b.code || null, b.address || null, intOrNull(b.status), id]
+    [b.name || null, b.code || null, b.address || null, intOrNull(b.status), blockPatch, id]
   );
+  if (blockPatch !== null) {
+    await execute('UPDATE `floors` SET block_id = ? WHERE building_id = ?', [blockPatch, id]);
+  }
   return ok(res, null, 'Building updated');
 });
 

@@ -9,9 +9,10 @@
 // the Embassy org (org_id 13) — i.e. one of the organisations we synced. That
 // naturally limits the import to tenant-10 people (not all ~17k IFMS users).
 //
-// Org resolution:
+// Resolution (FM migration 060):
 //   1_usr_pl_map.user_id -> 1_user_master.id
-//   1_usr_pl_map.pl_id   -> FM organisation (organisations.source_ref = pl_id)
+//   1_usr_pl_map.pl_id   -> FM customer (customers.source_ref = pl_id)
+//   organisation          = the FM organisation keyed by the Embassy org id
 // A user with several active pl rows is attached to the most recent one.
 //
 // Auth: these are SSO-only accounts (Embassy↔FMS). We set a NON-bcrypt random
@@ -117,16 +118,16 @@ async function pickUsername(conn, email, extId) {
   return 'emb-' + extId + '-' + crypto.randomBytes(3).toString('hex');
 }
 
-async function upsertUser(conn, tenantId, organisationId, e, stats) {
+async function upsertUser(conn, tenantId, organisationId, customerId, e, stats) {
   // Without an email these accounts can't SSO, so import them inactive.
   const effStatus = e.email ? e.status : 0;
   const existing = await findByExternalId(conn, e.id);
 
   if (existing) {
     await conn.execute(
-      'UPDATE `users` SET tenant_id = ?, organisation_id = ?, email = ?, name = ?, lname = ?, ' +
+      'UPDATE `users` SET tenant_id = ?, organisation_id = ?, customer_id = ?, email = ?, name = ?, lname = ?, ' +
       '       mobile = ?, designation = ?, status = ?, is_approved = ? WHERE id = ?',
-      [tenantId, organisationId, e.email, e.name, e.lname, e.mobile, e.designation, effStatus, e.is_approved, existing]
+      [tenantId, organisationId, customerId, e.email, e.name, e.lname, e.mobile, e.designation, effStatus, e.is_approved, existing]
     );
     stats.updated++;
     return existing;
@@ -135,11 +136,27 @@ async function upsertUser(conn, tenantId, organisationId, e, stats) {
   const username = await pickUsername(conn, e.email, e.id);
   await conn.execute(
     'INSERT INTO `users` ' +
-    '  (external_id, tenant_id, organisation_id, username, password, name, lname, email, mobile, designation, role, status, is_approved) ' +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'employee', ?, ?)",
-    [String(e.id), tenantId, organisationId, username, unusablePassword(), e.name, e.lname, e.email, e.mobile, e.designation, effStatus, e.is_approved]
+    '  (external_id, tenant_id, organisation_id, customer_id, username, password, name, lname, email, mobile, designation, role, status, is_approved) ' +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'employee', ?, ?)",
+    [String(e.id), tenantId, organisationId, customerId, username, unusablePassword(), e.name, e.lname, e.email, e.mobile, e.designation, effStatus, e.is_approved]
   );
   stats.inserted++;
+}
+
+// The FM organisation + customers the hierarchy sync wrote for this Embassy org.
+async function loadOrgAndCustomers(tenantId, orgId) {
+  const orgRows = await fmDb.query(
+    "SELECT id FROM `organisations` WHERE tenant_id = ? AND source_system = 'embassy' AND source_ref = ? AND trash = 0 LIMIT 1",
+    [tenantId, orgId]
+  );
+  const custRows = await fmDb.query(
+    "SELECT id, source_ref FROM `customers` WHERE tenant_id = ? AND source_system = 'embassy' AND source_ref IS NOT NULL AND trash = 0",
+    [tenantId]
+  );
+  return {
+    organisationId: orgRows.length ? orgRows[0].id : null,
+    plToCustomer: new Map(custRows.map((c) => [Number(c.source_ref), c.id])),
+  };
 }
 
 /**
@@ -150,12 +167,10 @@ async function upsertUser(conn, tenantId, organisationId, e, stats) {
 async function runImport({ orgId = 13, tenantId = 10, dryRun = false } = {}) {
   const employees = currentMode() === 'mock' ? mockEmployees() : await fetchEmployeesLive(orgId);
 
-  // pl_id -> FM organisation id, from the orgs the hierarchy sync wrote.
-  const orgRows = await fmDb.query(
-    "SELECT id, source_ref FROM `organisations` WHERE tenant_id = ? AND source_system = 'embassy' AND source_ref IS NOT NULL",
-    [tenantId]
-  );
-  const plToFm = new Map(orgRows.map((o) => [Number(o.source_ref), o.id]));
+  const { organisationId, plToCustomer } = await loadOrgAndCustomers(tenantId, orgId);
+  if (!organisationId) {
+    throw new Error('FM organisation for Embassy org ' + orgId + ' not found in tenant ' + tenantId + ' — run the hierarchy sync first');
+  }
 
   const stats = { inserted: 0, updated: 0, skipped: 0 };
   const skipped = [];
@@ -164,13 +179,13 @@ async function runImport({ orgId = 13, tenantId = 10, dryRun = false } = {}) {
   try {
     await conn.beginTransaction();
     for (const e of employees) {
-      const fmOrg = plToFm.get(e.pl_id) || null;
-      if (!fmOrg) {
+      const customerId = plToCustomer.get(e.pl_id) || null;
+      if (!customerId) {
         stats.skipped++;
-        if (skipped.length < 50) skipped.push(`user ${e.id} (${e.email || 'no-email'}) — pl ${e.pl_id} is not a synced FM org`);
+        if (skipped.length < 50) skipped.push(`user ${e.id} (${e.email || 'no-email'}) — pl ${e.pl_id} is not a synced FM customer`);
         continue;
       }
-      await upsertUser(conn, tenantId, fmOrg, e, stats);
+      await upsertUser(conn, tenantId, organisationId, customerId, e, stats);
     }
     if (dryRun) await conn.rollback();
     else await conn.commit();
@@ -190,20 +205,17 @@ async function runImport({ orgId = 13, tenantId = 10, dryRun = false } = {}) {
 async function previewUsers({ orgId = 13, tenantId = 10 } = {}) {
   const employees = currentMode() === 'mock' ? mockEmployees() : await fetchEmployeesLive(orgId);
 
-  const orgRows = await fmDb.query(
-    "SELECT id, source_ref FROM `organisations` WHERE tenant_id = ? AND source_system = 'embassy' AND source_ref IS NOT NULL",
-    [tenantId]
-  );
-  const plToFm = new Map(orgRows.map((o) => [Number(o.source_ref), o.id]));
+  const { organisationId, plToCustomer } = await loadOrgAndCustomers(tenantId, orgId);
 
   const users = [];
   const skippedList = [];
   let toInsert = 0, toUpdate = 0;
 
   for (const e of employees) {
-    const fmOrg = plToFm.get(e.pl_id) || null;
-    if (!fmOrg) {
-      skippedList.push({ external_id: e.id, email: e.email, pl_id: e.pl_id, reason: 'pl not a synced FM org' });
+    const fmOrg = organisationId;
+    const customerId = plToCustomer.get(e.pl_id) || null;
+    if (!fmOrg || !customerId) {
+      skippedList.push({ external_id: e.id, email: e.email, pl_id: e.pl_id, reason: fmOrg ? 'pl not a synced FM customer' : 'FM organisation missing (run hierarchy sync)' });
       continue;
     }
     const existing = await fmDb.query('SELECT id FROM `users` WHERE tenant_id = ? AND external_id = ? LIMIT 1', [tenantId, String(e.id)]);
@@ -211,7 +223,7 @@ async function previewUsers({ orgId = 13, tenantId = 10 } = {}) {
     if (action === 'insert') toInsert++; else toUpdate++;
     users.push({
       external_id: e.id, email: e.email, name: e.name, lname: e.lname,
-      designation: e.designation, pl_id: e.pl_id, organisation_id: fmOrg,
+      designation: e.designation, pl_id: e.pl_id, organisation_id: fmOrg, customer_id: customerId,
       status: e.email ? e.status : 0, action,
     });
   }

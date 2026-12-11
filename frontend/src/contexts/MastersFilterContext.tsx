@@ -21,23 +21,31 @@ import {
 const STORAGE_KEY = 'fm.mastersFilter';
 
 export interface MastersFilter {
+  customerId: number | null;   // 060: above site
   siteId: number | null;
+  blockId: number | null;      // 060: between site and building
   buildingId: number | null;
   floorId: number | null;
+  setCustomerId: (id: number | null) => void;
   setSiteId: (id: number | null) => void;
+  setBlockId: (id: number | null) => void;
   setBuildingId: (id: number | null) => void;
   setFloorId: (id: number | null) => void;
   reset: () => void;
 }
 
 interface Persisted {
+  customerId: number | null;
   siteId: number | null;
+  blockId: number | null;
   buildingId: number | null;
   floorId: number | null;
 }
 
 const EMPTY: Persisted = {
+  customerId: null,
   siteId: null,
+  blockId: null,
   buildingId: null,
   floorId: null,
 };
@@ -49,7 +57,9 @@ function loadPersisted(): Persisted {
     if (!raw) return EMPTY;
     const parsed = JSON.parse(raw) as Partial<Persisted>;
     return {
+      customerId: typeof parsed.customerId === 'number' ? parsed.customerId : null,
       siteId:     typeof parsed.siteId     === 'number' ? parsed.siteId     : null,
+      blockId:    typeof parsed.blockId    === 'number' ? parsed.blockId    : null,
       buildingId: typeof parsed.buildingId === 'number' ? parsed.buildingId : null,
       floorId:    typeof parsed.floorId    === 'number' ? parsed.floorId    : null,
     };
@@ -74,9 +84,19 @@ export function MastersFilterProvider({ children }: { children: ReactNode }): JS
 
   useEffect(() => { persist(state); }, [state]);
 
+  const setCustomerId = useCallback((id: number | null) => {
+    // Cascade: changing customer clears site + block + building + floor.
+    setState((prev) => ({ ...prev, customerId: id, siteId: null, blockId: null, buildingId: null, floorId: null }));
+  }, []);
+
   const setSiteId = useCallback((id: number | null) => {
-    // Cascade: changing site clears building + floor.
-    setState((prev) => ({ ...prev, siteId: id, buildingId: null, floorId: null }));
+    // Cascade: changing site clears block + building + floor.
+    setState((prev) => ({ ...prev, siteId: id, blockId: null, buildingId: null, floorId: null }));
+  }, []);
+
+  const setBlockId = useCallback((id: number | null) => {
+    // Cascade: changing block clears building + floor.
+    setState((prev) => ({ ...prev, blockId: id, buildingId: null, floorId: null }));
   }, []);
 
   const setBuildingId = useCallback((id: number | null) => {
@@ -91,14 +111,18 @@ export function MastersFilterProvider({ children }: { children: ReactNode }): JS
   const reset = useCallback(() => setState(EMPTY), []);
 
   const value = useMemo<MastersFilter>(() => ({
+    customerId: state.customerId,
     siteId:     state.siteId,
+    blockId:    state.blockId,
     buildingId: state.buildingId,
     floorId:    state.floorId,
+    setCustomerId,
     setSiteId,
+    setBlockId,
     setBuildingId,
     setFloorId,
     reset,
-  }), [state, setSiteId, setBuildingId, setFloorId, reset]);
+  }), [state, setCustomerId, setSiteId, setBlockId, setBuildingId, setFloorId, reset]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -117,10 +141,14 @@ export function useMastersFilterOptional(): MastersFilter & { mounted: boolean }
   const ctx = useContext(Ctx);
   if (!ctx) {
     return {
+      customerId: null,
       siteId:     null,
+      blockId:    null,
       buildingId: null,
       floorId:    null,
+      setCustomerId:  () => {},
       setSiteId:      () => {},
+      setBlockId:     () => {},
       setBuildingId:  () => {},
       setFloorId:     () => {},
       reset:          () => {},

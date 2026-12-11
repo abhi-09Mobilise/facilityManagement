@@ -41,6 +41,7 @@ function authRequired(req, res, next) {
       role: decoded.role,
       tenant_id: decoded.tenant_id || null,
       organisation_id: decoded.organisation_id || null,
+      customer_id: decoded.customer_id || null,   // 060: customer_admin scope
     };
     return next();
   } catch (err) {
@@ -87,6 +88,7 @@ function signToken(user) {
       role: user.role,
       tenant_id: user.tenant_id || null,
       organisation_id: user.organisation_id || null,
+      customer_id: user.customer_id || null,
     },
     config.jwt.secret,
     { expiresIn: config.jwt.expiresIn }

@@ -14,6 +14,6 @@ router.post('/:id/retry', ctrl.retry);
 router.get('/:id',        ctrl.getOne);
 
 // Admins: every order in the tenant (feeds the dashboard later).
-router.get('/', requireRole('super_admin', 'tenant_admin', 'org_admin'), ctrl.list);
+router.get('/', requireRole('super_admin', 'tenant_admin', 'org_admin', 'customer_admin'), ctrl.list);
 
 module.exports = router;

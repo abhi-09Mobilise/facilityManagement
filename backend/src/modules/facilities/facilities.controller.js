@@ -13,6 +13,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull, assertOwnership } = require('../../utils/tenantScope');
 const { scopeOrgWhere } = require('../../utils/orgScope');
+const { scopeCustomerWhere, assertSiteCustomer } = require('../../utils/customerScope');
 // M1 (stable desk ids): single owner of chair-id parsing/validation rules.
 const deskLayout = require('../../utils/deskLayout');
 
@@ -85,6 +86,12 @@ exports.list = asyncHandler(async function (req, res) {
   if (orgScope.sql) {
     where.push(orgScope.sql.replace(/^\s*AND\s+/, ''));
     params.push(...orgScope.params);
+  }
+  // 060: customer scoping, also via the parent site.
+  const custScope = scopeCustomerWhere(req, 's.customer_id');
+  if (custScope.sql) {
+    where.push(custScope.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScope.params);
   }
 
   if (req.query.type) { where.push('f.type = ?'); params.push(req.query.type); }
@@ -208,6 +215,8 @@ exports.create = asyncHandler(async function (req, res) {
       return fail(res, 'Forbidden: site belongs to a different organisation', 403);
     }
   }
+  const cs = await assertSiteCustomer(req, site.row.id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
 
   let floorId = intOrNull(b.floor_id);
   if (floorId !== null) {
@@ -331,6 +340,8 @@ exports.update = asyncHandler(async function (req, res) {
       return fail(res, 'Forbidden', 403);
     }
   }
+  const csu = await assertSiteCustomer(req, r.row.site_id);
+  if (!csu.ok) return fail(res, csu.msg, csu.status);
 
   const b = req.body || {};
   if (b.type && !VALID_TYPES.includes(b.type)) {

@@ -5,6 +5,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull, effectiveTenantId, assertOwnership } = require('../../utils/tenantScope');
 const { effectiveOrgId, scopeOrgWhere } = require('../../utils/orgScope');
+const { scopeCustomerWhere, effectiveCustomerId, loadCustomer, isCustomerScoped } = require('../../utils/customerScope');
 const mailer = require('../../utils/mailer');
 const { tenantAdminEmails, tenantName } = require('../../utils/mailRecipients');
 
@@ -37,6 +38,14 @@ exports.list = asyncHandler(async function (req, res) {
     params.push(...orgScope.params);
   }
 
+  // Customer scoping (060): customer_admin sees only their customer's sites;
+  // admins may narrow with ?customer_id=.
+  const custScope = scopeCustomerWhere(req, 's.customer_id');
+  if (custScope.sql) {
+    where.push(custScope.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScope.params);
+  }
+
   // Free-text search across name, code, address. LIKE wildcards escaped.
   const qRaw = String(req.query.q || '').trim();
   if (qRaw) {
@@ -57,11 +66,12 @@ console.log("where sql ", whereSql , "params : ", params)
   ))[0].cnt;
 
   const rows = await query(
-    'SELECT s.id, s.tenant_id, s.organisation_id, s.name, s.code, s.address, s.timezone, s.status, s.created_at, ' +
-    '       t.name AS tenant_name, o.name AS organisation_name ' +
+    'SELECT s.id, s.tenant_id, s.organisation_id, s.customer_id, s.name, s.code, s.address, s.timezone, s.status, s.created_at, ' +
+    '       t.name AS tenant_name, o.name AS organisation_name, c.name AS customer_name ' +
     '  FROM `sites` s ' +
     '  LEFT JOIN `tenants` t ON t.id = s.tenant_id ' +
     '  LEFT JOIN `organisations` o ON o.id = s.organisation_id ' +
+    '  LEFT JOIN `customers` c ON c.id = s.customer_id ' +
     ' WHERE ' + whereSql +
     ` ORDER BY s.id LIMIT ${limit} OFFSET ${offset}`,
     params
@@ -75,6 +85,7 @@ exports.getOne = asyncHandler(async function (req, res) {
   if (id === null) return fail(res, 'Invalid id', 400);
   const r = await assertOwnership(req, 'sites', id);
   if (!r.ok) return fail(res, r.msg, r.status);
+  if (isCustomerScoped(req) && r.row.customer_id !== req.user.customer_id) return fail(res, 'Forbidden', 403);
   return ok(res, r.row);
 });
 
@@ -119,9 +130,19 @@ exports.create = asyncHandler(async function (req, res) {
   );
   if (orgCheck.length === 0) return fail(res, 'organisation_id is not valid for this tenant', 422);
 
+  // Customer (060): optional for admins, forced for customer_admin; must sit
+  // in the same tenant + organisation as the site.
+  const customerId = effectiveCustomerId(req, b.customer_id);
+  if (customerId !== null) {
+    const cust = await loadCustomer(customerId, tenantId, organisationId);
+    if (!cust) return fail(res, 'customer_id is not valid for this organisation', 422);
+  } else if (isCustomerScoped(req)) {
+    return fail(res, 'Caller has no customer', 400);
+  }
+
   const r = await execute(
-    'INSERT INTO `sites` (tenant_id, organisation_id, name, code, address, timezone) VALUES (?, ?, ?, ?, ?, ?)',
-    [tenantId, organisationId, b.name, b.code || null, b.address || null, b.timezone || null]
+    'INSERT INTO `sites` (tenant_id, organisation_id, customer_id, name, code, address, timezone) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [tenantId, organisationId, customerId, b.name, b.code || null, b.address || null, b.timezone || null]
   );
 
   // Notify tenant admins (fire-and-forget). Wrapped in an async IIFE so the
@@ -145,16 +166,27 @@ exports.update = asyncHandler(async function (req, res) {
     }
   }
 
+  if (isCustomerScoped(req) && r.row.customer_id !== req.user.customer_id) return fail(res, 'Forbidden', 403);
+
   const b = req.body || {};
+  // customer_id may be (re)assigned by admins; customer_admin cannot move sites.
+  let customerPatch = null;
+  if (!isCustomerScoped(req) && b.customer_id !== undefined && b.customer_id !== null && b.customer_id !== '') {
+    const cid = intOrNull(b.customer_id);
+    const cust = await loadCustomer(cid, r.row.tenant_id, r.row.organisation_id);
+    if (!cust) return fail(res, 'customer_id is not valid for this organisation', 422);
+    customerPatch = cid;
+  }
   await execute(
     'UPDATE `sites` SET ' +
     '  name     = COALESCE(?, name), ' +
     '  code     = COALESCE(?, code), ' +
     '  address  = COALESCE(?, address), ' +
     '  timezone = COALESCE(?, timezone), ' +
-    '  status   = COALESCE(?, status) ' +
+    '  status   = COALESCE(?, status), ' +
+    '  customer_id = COALESCE(?, customer_id) ' +
     'WHERE id = ?',
-    [b.name || null, b.code || null, b.address || null, b.timezone || null, intOrNull(b.status), id]
+    [b.name || null, b.code || null, b.address || null, b.timezone || null, intOrNull(b.status), customerPatch, id]
   );
   return ok(res, null, 'Site updated');
 });

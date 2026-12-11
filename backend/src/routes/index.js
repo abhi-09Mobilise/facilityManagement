@@ -14,6 +14,8 @@ router.use('/lookups', require('../modules/lookups/lookups.routes'));
 
 // Tenant-admin owned (super_admin can target any tenant)
 router.use('/organisations',      require('../modules/organisations/organisations.routes'));
+router.use('/customers',          require('../modules/customers/customers.routes'));   // 060: org > customer > site
+router.use('/blocks',             require('../modules/blocks/blocks.routes'));         // 060: site > block > building
 router.use('/buildings',          require('../modules/buildings/buildings.routes'));
 router.use('/users',              require('../modules/users/users.routes'));
 router.use('/sites',              require('../modules/sites/sites.routes'));

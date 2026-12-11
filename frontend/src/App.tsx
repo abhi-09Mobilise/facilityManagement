@@ -86,6 +86,10 @@ const FacilityFormPage    = lazy(() => import('@/pages/admin/facilities/Facility
 const MastersLayout      = lazy(() => import('@/pages/admin/masters/MastersLayout'));
 const BuildingsListPage  = lazy(() => import('@/pages/admin/masters/buildings/BuildingsListPage'));
 const BuildingFormPage   = lazy(() => import('@/pages/admin/masters/buildings/BuildingFormPage'));
+const CustomersListPage  = lazy(() => import('@/pages/admin/masters/customers/CustomersListPage')); // 060
+const CustomerFormPage   = lazy(() => import('@/pages/admin/masters/customers/CustomerFormPage'));  // 060
+const BlocksListPage     = lazy(() => import('@/pages/admin/masters/blocks/BlocksListPage'));       // 060
+const BlockFormPage      = lazy(() => import('@/pages/admin/masters/blocks/BlockFormPage'));        // 060
 const Floor3DPage        = lazy(() => import('@/pages/admin/floor3d/Floor3DPage'));
 const DepartmentsListPage = lazy(() => import('@/pages/admin/departments/DepartmentsListPage'));
 const DepartmentFormPage  = lazy(() => import('@/pages/admin/departments/DepartmentFormPage'));
@@ -202,7 +206,7 @@ export default function App() {
 
               {/* 3D Floor Studio — dedicated three.js canvas page. */}
               <Route path="/admin/floor-3d" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><Floor3DPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><Floor3DPage /></RequireRole>
               } />
 
               {/* Legacy hierarchy URLs — bounce to the /admin/masters/* shell.
@@ -224,10 +228,10 @@ export default function App() {
                 <RequireRole roles={['super_admin', 'tenant_admin']}><RedirectToMasters segment="buildings" /></RequireRole>
               } />
               <Route path="/admin/departments" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><DepartmentsListPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><DepartmentsListPage /></RequireRole>
               } />
               <Route path="/admin/departments/:id" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><DepartmentFormPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><DepartmentFormPage /></RequireRole>
               } />
               <Route path="/admin/meal-times" element={
                 <RequireRole roles={['super_admin', 'tenant_admin']}><MealTimesListPage /></RequireRole>
@@ -249,7 +253,7 @@ export default function App() {
                   intact below for deep-link compatibility. */}
               <Route
                 element={
-                  <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}>
+                  <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}>
                     <MastersLayout />
                   </RequireRole>
                 }
@@ -257,8 +261,12 @@ export default function App() {
                 <Route path="/admin/masters"                     element={<Navigate to="/admin/masters/sites" replace />} />
                 <Route path="/admin/masters/organisations"       element={<RequireRole roles={['super_admin', 'tenant_admin']}><OrganisationsListPage /></RequireRole>} />
                 <Route path="/admin/masters/organisations/:id"   element={<RequireRole roles={['super_admin', 'tenant_admin']}><OrganisationFormPage /></RequireRole>} />
+                <Route path="/admin/masters/customers"           element={<CustomersListPage />} />
+                <Route path="/admin/masters/customers/:id"       element={<CustomerFormPage />} />
                 <Route path="/admin/masters/sites"               element={<SitesListPage />} />
                 <Route path="/admin/masters/sites/:id"           element={<SiteFormPage />} />
+                <Route path="/admin/masters/blocks"              element={<BlocksListPage />} />
+                <Route path="/admin/masters/blocks/:id"          element={<BlockFormPage />} />
                 <Route path="/admin/masters/buildings"           element={<BuildingsListPage />} />
                 <Route path="/admin/masters/buildings/:id"       element={<BuildingFormPage />} />
                 <Route path="/admin/masters/floors"              element={<FloorsListPage />} />
@@ -268,13 +276,13 @@ export default function App() {
               </Route>
 
               <Route path="/admin/users" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><UsersListPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><UsersListPage /></RequireRole>
               } />
               <Route path="/users/new" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><UserCreatePage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><UserCreatePage /></RequireRole>
               } />
               <Route path="/admin/users/:id" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><UserEditPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><UserEditPage /></RequireRole>
               } />
 
               <Route path="*" element={<Navigate to="/" replace />} />

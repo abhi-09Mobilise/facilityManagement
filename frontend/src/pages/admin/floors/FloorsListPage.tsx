@@ -118,6 +118,8 @@ export default function FloorsListPage() {
       valueGetter: (_v, row) => row.organisation_name || '—' },
     { field: 'site_id', headerName: 'Site', width: 200,
       valueGetter: (_v, row) => row.site_name || sites.find((s) => s.id === row.site_id)?.name || row.site_id },
+    { field: 'block_name', headerName: 'Block', width: 150,
+      valueGetter: (_v, row) => row.block_name || '—' },
     { field: 'name', headerName: 'Name', flex: 1, minWidth: 200 },
     { field: 'level_number', headerName: 'Level', width: 100 },
     {

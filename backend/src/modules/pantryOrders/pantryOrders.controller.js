@@ -33,7 +33,7 @@ const SRC = 'embassy';
 const MAX_QTY = 50;        // same cap as Embassy's validator
 const MAX_LINES = 20;
 
-const isAdmin = (req) => req.user.role === 'super_admin' || req.user.role === 'tenant_admin' || req.user.role === 'org_admin';
+const isAdmin = (req) => ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'].includes(req.user.role);
 
 // Tenant filter for list-type queries: admins see their tenant (super_admin:
 // ?tenant_id= or everything), everyone else their own tenant.

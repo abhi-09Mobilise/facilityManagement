@@ -17,10 +17,12 @@
 // campus rather than by each row's own org_id matches how importHierarchy.js
 // resolves parents (and keeps the Gigaplex-style mis-tagged rows consistent).
 //
-// Parent resolution (all via the source_ref values importHierarchy.js wrote):
-//   pantry room.block_id  -> FM site   (sites.source_ref  = block id)   REQUIRED
-//   pantry room.floor_id  -> FM floor  (floors.source_ref = floor id)   optional
-//   served room.block_id / floor_id -> FM site / floor of that room    optional
+// Parent resolution (all via the source_ref values importHierarchy.js wrote,
+// FM migration 060: Embassy pc = site, Embassy block = block):
+//   pantry room.pc_id     -> FM site   (sites.source_ref = pc id)        REQUIRED
+//                            (fallback: the site of blocks.source_ref = block id)
+//   pantry room.floor_id  -> FM floor  (floors.source_ref = floor id)    optional
+//   served room.pc_id / block_id / floor_id -> FM site / floor of that room
 //                                      (pantry's own site is the fallback)
 
 const db = require('./db');       // Embassy read
@@ -134,7 +136,7 @@ async function fetchServedLocationsLive(roomIds) {
   if (!roomIds.length) return out;
   const rows = await db.query(
     'SELECT m.pantry_id AS pantry_room_id, m.loc_id, ' +
-    '       l.id AS l_id, l.location_desc, l.block_id, l.floor_id, l.trash AS l_trash ' +
+    '       l.id AS l_id, l.location_desc, l.pc_id, l.block_id, l.floor_id, l.trash AS l_trash ' +
     '  FROM `60_pntry_loc_map` m ' +
     '  LEFT JOIN `0_org_pc_locations` l ON l.id = m.loc_id ' +
     ' WHERE m.pantry_id IN (?) AND m.trash = 0 AND m.status = 1 ' +
@@ -155,6 +157,7 @@ async function fetchServedLocationsLive(roomIds) {
     list.push({
       loc_id: locId,
       name: clip(r.location_desc, 160, 'Location ' + locId),
+      pc_id: Number(r.pc_id) || null,
       block_id: Number(r.block_id) || null,
       floor_id: Number(r.floor_id) || null,
       is_wildcard: 0,
@@ -184,8 +187,8 @@ function mockPantryData() {
   ]);
   const locations = new Map([
     [9101, [
-      { loc_id: 9201, name: 'Meeting Room 1', block_id: 301, floor_id: 501, is_wildcard: 0 },
-      { loc_id: 9202, name: 'Meeting Room 2', block_id: 301, floor_id: 502, is_wildcard: 0 },
+      { loc_id: 9201, name: 'Meeting Room 1', pc_id: 201, block_id: 301, floor_id: 501, is_wildcard: 0 },
+      { loc_id: 9202, name: 'Meeting Room 2', pc_id: 201, block_id: 301, floor_id: 502, is_wildcard: 0 },
     ]],
     [9102, [
       { loc_id: 0, name: 'All locations', block_id: null, floor_id: null, is_wildcard: 1 },
@@ -204,6 +207,10 @@ async function loadFmLookups(conn, tenantId) {
     'SELECT id, source_ref FROM `sites` WHERE tenant_id = ? AND source_system = ? AND source_ref IS NOT NULL AND trash = 0',
     [tenantId, SRC]
   );
+  const [blocks] = await conn.execute(
+    'SELECT id, site_id, source_ref FROM `blocks` WHERE tenant_id = ? AND source_system = ? AND source_ref IS NOT NULL AND trash = 0',
+    [tenantId, SRC]
+  );
   const [floors] = await conn.execute(
     'SELECT id, site_id, source_ref FROM `floors` WHERE tenant_id = ? AND source_system = ? AND source_ref IS NOT NULL AND trash = 0',
     [tenantId, SRC]
@@ -213,7 +220,8 @@ async function loadFmLookups(conn, tenantId) {
     [tenantId, SRC]
   );
   return {
-    blockToSite:  new Map(sites.map((s) => [Number(s.source_ref), s.id])),
+    pcToSite:     new Map(sites.map((s) => [Number(s.source_ref), s.id])),
+    blockToSite:  new Map(blocks.map((b) => [Number(b.source_ref), b.site_id])),
     floorToFm:    new Map(floors.map((f) => [Number(f.source_ref), { id: f.id, site_id: f.site_id }])),
     roomToPantry: new Map(pantries.map((p) => [Number(p.source_ref), { id: p.id, site_id: p.site_id, floor_id: p.floor_id }])),
   };
@@ -288,7 +296,7 @@ async function syncLocations(conn, tenantId, pantryId, pantrySiteId, locs, lk, s
 
   for (const loc of locs) {
     const fl = loc.floor_id ? lk.floorToFm.get(loc.floor_id) : null;
-    const siteId = (loc.block_id && lk.blockToSite.get(loc.block_id)) || (fl ? fl.site_id : null) || pantrySiteId;
+    const siteId = (loc.pc_id && lk.pcToSite.get(loc.pc_id)) || (loc.block_id && lk.blockToSite.get(loc.block_id)) || (fl ? fl.site_id : null) || pantrySiteId;
     const floorId = fl ? fl.id : null;
     const ex = bySrc.get(loc.loc_id);
     if (ex) {
@@ -341,10 +349,10 @@ async function runImport({ orgId = 13, tenantId = 10, dryRun = false } = {}) {
     const lk = await loadFmLookups(conn, tenantId);
 
     for (const room of rooms) {
-      const siteId = lk.blockToSite.get(room.block_id) || null;
+      const siteId = lk.pcToSite.get(room.pc_id) || lk.blockToSite.get(room.block_id) || null;
       if (!siteId) {
         stats.pantries.skipped++;
-        skipped.push(`pantry room ${room.id} (${room.name}) — block_id ${room.block_id} is not an imported site`);
+        skipped.push(`pantry room ${room.id} (${room.name}) — pc_id ${room.pc_id} / block_id ${room.block_id} is not an imported site`);
         continue;
       }
       const fl = lk.floorToFm.get(room.floor_id) || null;

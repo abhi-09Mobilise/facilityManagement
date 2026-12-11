@@ -101,6 +101,8 @@ export default function BuildingsListPage() {
       valueGetter: (_v, row) => row.organisation_name || '—' },
     { field: 'site_name', headerName: 'Site', width: 180,
       valueGetter: (_v, row) => row.site_name || row.site_id },
+    { field: 'block_name', headerName: 'Block', width: 160,
+      valueGetter: (_v, row) => row.block_name || '—' },
     { field: 'name', headerName: 'Name', flex: 1, minWidth: 200 },
     { field: 'code', headerName: 'Code', width: 110 },
     {

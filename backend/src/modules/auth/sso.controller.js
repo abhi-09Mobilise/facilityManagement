@@ -31,7 +31,7 @@ const {
 async function loadUserByExternalId(externalId) {
   const rows = await query(
     'SELECT u.id, u.username, u.name, u.lname, u.email, u.role, ' +
-    '       u.tenant_id, u.organisation_id, u.department_id, ' +
+    '       u.tenant_id, u.organisation_id, u.customer_id, u.department_id, ' +
     '       u.status, u.is_approved, ' +
     '       t.name AS tenant_name,       t.status AS tenant_status, ' +
     '       o.name AS organisation_name, o.status AS organisation_status ' +
@@ -56,6 +56,7 @@ function publicUser(u) {
     tenant_id: u.tenant_id,
     tenant_name: u.tenant_name || null,
     organisation_id: u.organisation_id || null,
+    customer_id: u.customer_id || null,
     organisation_name: u.organisation_name || null,
     department_id: u.department_id || null,
   };
@@ -108,7 +109,7 @@ console.log("TOKEN :" , token)
 
 const USER_COLS =
   'SELECT u.id, u.username, u.name, u.lname, u.email, u.role, ' +
-  '       u.tenant_id, u.organisation_id, u.department_id, ' +
+  '       u.tenant_id, u.organisation_id, u.customer_id, u.department_id, ' +
   '       u.status, u.is_approved, ' +
   '       t.status AS tenant_status, o.status AS organisation_status ' +
   '  FROM `users` u ' +

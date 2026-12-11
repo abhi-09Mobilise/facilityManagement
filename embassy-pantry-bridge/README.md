@@ -325,3 +325,32 @@ POST /org/import?only=pantry[&dry_run=1]           # on demand
 node src/scripts/pull_pantry.js --dry               # show what would change
 node src/scripts/pull_pantry.js                     # apply
 ```
+
+## Hierarchy mapping (FM migration 060)
+
+```
+Embassy                 FM
+0_org              ->   organisations (one row per Embassy org; name = tenant name unless EMBASSY_APP_KEY lets us decrypt org_name)
+0_org_pl           ->   customers      ("Customer master")
+0_org_pc           ->   sites          ("Site" / profit center; name = pc_desc, else display name, else "Site <ext id>")
+0_org_pc_block     ->   blocks
+0_org_pc_building  ->   buildings (block_id)
+0_org_pc_floor     ->   floors (block_id)
+1_user_master      ->   users (organisation_id = the org row, customer_id from the user's pl)
+```
+
+Optional `.env`: `EMBASSY_APP_KEY=<Embassy APP_KEY>` enables decryption of Laravel-encrypted
+names (org, some sites, user name/mobile). Never log it.
+
+### Scripts
+
+```
+node src/scripts/pull_hierarchy.js [--dry]       # organisation, customers, sites, blocks, buildings, floors
+node src/scripts/pull_users.js [--dry]           # employees
+node src/scripts/pull_pantry.js [--dry]          # pantry rooms, menus, served rooms
+node src/scripts/migrate_hierarchy_060.js [--apply]
+```
+
+`migrate_hierarchy_060.js` converts a tenant ONCE from the pre-060 layout (pl -> organisations,
+block -> sites) to the 060 layout; the hierarchy sync refuses to run until that is done. Dry run by
+default; `--apply` commits a single transaction; legacy rows are soft-retired, never deleted.

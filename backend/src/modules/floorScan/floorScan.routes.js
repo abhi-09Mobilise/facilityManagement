@@ -17,7 +17,7 @@ const router = express.Router();
 router.post(
   '/',
   authRequired,
-  requireRole('super_admin', 'tenant_admin', 'org_admin'),
+  requireRole('super_admin', 'tenant_admin', 'org_admin', 'customer_admin'),
   ctrl.uploadMiddleware,
   ctrl.scan
 );

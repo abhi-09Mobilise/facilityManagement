@@ -11,11 +11,11 @@
 // EMBASSY_ORG_ID / FM_TENANT_ID in .env).
 
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 
-const importUsers = require('../src/importUsers');
-const db = require('../src/db');
-const fmDb = require('../src/fmDb');
+const importUsers = require('../importUsers');
+const db = require('../db');
+const fmDb = require('../fmDb');
 
 const asJson = process.argv.includes('--json');
 
