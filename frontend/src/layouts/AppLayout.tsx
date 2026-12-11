@@ -26,6 +26,7 @@ import {
   Sparkles, UsersRound, UtensilsCrossed, CalendarCheck, FolderCheck, BookOpen,
   X, LayoutDashboard, FolderTree, ChevronDown, ChevronRight, Coffee, Network,
   Warehouse, RefreshCw, Boxes, Activity, ShieldCheck, Sun, Moon, MonitorSmartphone,
+  Briefcase, LayoutGrid,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RefreshProvider, useRefresh } from '@/context/RefreshContext';
@@ -77,7 +78,9 @@ const MASTERS: NavItem[] = [
   // (tabs + cascade filter). Legacy /admin/<segment> URLs are still routed
   // for deep-link compatibility but the sidebar now points at the shell.
   { to: '/admin/masters/organisations', label: 'Organisations', icon: <Network className="h-4 w-4" />,        roles: ['super_admin', 'tenant_admin'] },
+  { to: '/admin/masters/customers',     label: 'Customers',     icon: <Briefcase className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] }, // 060
   { to: '/admin/masters/sites',         label: 'Sites',         icon: <Building className="h-4 w-4" />,       roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
+  { to: '/admin/masters/blocks',        label: 'Blocks',        icon: <LayoutGrid className="h-4 w-4" />,     roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] }, // 060
   { to: '/admin/masters/buildings',     label: 'Buildings',     icon: <Warehouse className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
   { to: '/admin/masters/floors',        label: 'Floors',        icon: <Layers className="h-4 w-4" />,         roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
   { to: '/admin/masters/facilities',    label: 'Facilities',    icon: <Sparkles className="h-4 w-4" />,       roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
@@ -217,6 +220,12 @@ function AppLayoutInner() {
         // always have a scope. Cascade from tenantId change already wiped
         // organisationId, so this fires cleanly on tenant switch.
         if (list.length > 0 && scope.organisationId === null) {
+          scope.setOrganisationId(list[0].id);
+        }
+        // A remembered organisation that no longer exists (retired / trashed,
+        // e.g. after the 060 Embassy conversion) would silently filter every
+        // list to nothing — fall back to the first live one.
+        if (list.length > 0 && scope.organisationId !== null && !list.some((o) => o.id === scope.organisationId)) {
           scope.setOrganisationId(list[0].id);
         }
       })
