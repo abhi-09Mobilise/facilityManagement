@@ -1,0 +1,45 @@
+$kind: http-request
+description: This will create a new document.
+url: "{{SIGN_URL}}/api/v1/requests"
+method: POST
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+body:
+  type: formdata
+  content:
+    - type: text
+      key: data
+      value: |-
+        {
+            "requests" :{
+                "request_name" : "",
+                "actions" : [
+                    {
+                        "action_type" : "",
+                        "recipient_email" : "",
+                        "recipient_name" : "",
+                        "signing_order" : ,
+                        "verify_recipient": ,
+                        "verification_type": "",
+                        "verification_code": "",
+                        "private_notes" : ""
+                    }
+                ],
+                "expiration_days" : ,
+                "is_sequential" : ,
+                "email_reminders" : ,
+                "reminder_period" : ,
+                "folder_id" : ""
+            }
+        }
+      description: Enter values to keys appropriately.
+    - type: file
+      key: file
+      src: ""
+      description: Upload file here.
+settings: {}
+examples: ./.resources/Create document.resources/examples
+order: 1000

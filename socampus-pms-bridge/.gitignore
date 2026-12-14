@@ -1,0 +1,4 @@
+node_modules/
+.env
+*.log
+BaltimoreCyberTrustRoot.crt.pem

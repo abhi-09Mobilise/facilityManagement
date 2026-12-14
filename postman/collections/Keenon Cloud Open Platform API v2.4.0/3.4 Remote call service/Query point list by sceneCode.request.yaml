@@ -1,0 +1,27 @@
+$kind: http-request
+description: |-
+  **Compatibility**: T series food delivery >= v1.8.0, W series hotel >= v1.6.0.
+
+  **Response `data.list[]`**: `pointName`, `area`, `uuid` (unique point identifier), `pointId`.
+
+  Doc recommends fetching this once a day rather than per-call.
+url: "{{base_url}}/api/open/scene/v1/target/list?sceneCode={{sceneCode}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: sceneCode
+    value: "{{sceneCode}}"
+    description: Required. Scene ID
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      const l = j.data && (j.data.list || j.data);
+      if (j.code === 610000 && l && l.length) {
+          pm.collectionVariables.set('pointUuid', l[0].uuid);
+          pm.collectionVariables.set('pointId', String(l[0].pointId));
+      }
+    language: text/javascript
+settings: {}
+order: 2000

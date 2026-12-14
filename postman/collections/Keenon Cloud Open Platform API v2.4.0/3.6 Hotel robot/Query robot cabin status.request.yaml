@@ -1,0 +1,18 @@
+$kind: http-request
+description: |-
+  **Compatibility**: W series, hotel APP >= v1.11.0.
+
+  **Response `data`**: `cabinType`, `cabins[]` with `cabin` (cabin number) and `cabinDoorStatus` (1 closed, 2 open, 3 closing, 4 opening, 5 exception).
+url: "{{base_url}}/api/open/custom/robot/cabin?storeId={{storeId}}&robotSn={{robotSn}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store Id
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Required. Robot SN
+settings: {}
+order: 3000

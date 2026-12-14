@@ -1,0 +1,20 @@
+$kind: http-request
+url: https://sandbox.leegality.com/api/v3.0/sign/request/resend
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+body:
+  type: json
+  content: |-
+    {
+        "signUrls": [
+            "string"
+        ]
+    }
+auth:
+  type: noauth
+order: 2000

@@ -1,0 +1,6 @@
+$kind: collection
+description: |-
+  Task records for robots. Sub-task querying is not supported here.
+
+  Risk control applies: recommended query interval for local robot tasks is ~1 hour.
+order: 2000

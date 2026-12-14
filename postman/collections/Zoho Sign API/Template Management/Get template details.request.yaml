@@ -1,0 +1,15 @@
+$kind: http-request
+description: Get the details of a particular template using its id - specifically lists the pre fill fields that need to be sent in order to convert the template into a document.
+url: "{{SIGN_URL}}/api/v1/templates/:Template_ID"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Template_ID
+    value: ""
+    description: Template_Id for which details to be fetched.
+settings: {}
+order: 4000

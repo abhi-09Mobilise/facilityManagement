@@ -1,0 +1,17 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/requests/:Request_Id/extend
+  method: PUT
+  pathVariables:
+    Request_Id: ""
+  body:
+    type: urlencoded
+    content:
+      expire_by: 30 November 2021
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

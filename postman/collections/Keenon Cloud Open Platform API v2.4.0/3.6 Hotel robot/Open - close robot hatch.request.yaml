@@ -1,0 +1,35 @@
+$kind: http-request
+name: Open / close robot hatch
+description: |-
+  **Rate limit**: the same robot can only be called once every 10 seconds.
+
+  The hatch cannot be controlled while the robot is upgrading, and an open hatch closes automatically as soon as the robot moves.
+
+  `cabin` must match the cabin type: a double-cabin robot only accepts 0 (upper) and 2 (lower); a four-cabin robot accepts 0, 1, 2, 3.
+
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | storeId | String | yes | Store Id |
+  | robotSn | String | yes | Robot SN |
+  | cabin | String | yes | Cabin number |
+  | ctrlType | String | yes | 0 close, 1 open |
+
+  **Compatibility**: W series, hotel APP >= v1.11.0.
+url: "{{base_url}}/api/open/custom/robot/cabin/door"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "storeId": "{{storeId}}",
+      "robotSn": "{{robotSn}}",
+      "cabin": "0",
+      "ctrlType": "1"
+    }
+settings: {}
+order: 4000

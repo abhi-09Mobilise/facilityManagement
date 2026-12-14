@@ -1,0 +1,173 @@
+{
+  "info": {
+    "_postman_id": "f1a2b3c4-55d6-47e8-9a01-5500ssoembfms",
+    "name": "FMS SSO Integration",
+    "description": "Integrate your application with FMS Single Sign-On.\n\n## Model\nYour backend proves who the user is with a short-lived **handshake JWT** -> FMS returns a single-use **st_token** -> you exchange it for an **FMS token** that your client uses as `Authorization: Bearer` on every FMS API.\n\nThis mirrors the OAuth authorization-code flow: handshake JWT = signed assertion, st_token = one-time code, validate = code->token exchange.\n\n## How to use this collection\n1. Open the collection **Variables** tab and set:\n   - `base_url` (default prod)\n   - `app`  (your registered slug, e.g. `embassy` or `vms`)\n   - `user_email` (an existing, active FMS user)\n   - `shared_secret` (the HS256 secret FMS registered for your app)\n2. Run the requests **in order**:\n   - **1. Handshake** mints the handshake JWT in a pre-request script (from `shared_secret`), POSTs it, and stores `st_token`.\n   - **2. Validate** exchanges `st_token` for `fms_token`.\n   - **4. Protected call** proves `fms_token` works on a normal FMS API.\n\nYou can also run the whole thing with the Collection Runner.\n\n## Notes for the team\n- The handshake is **server-to-server** -> the `shared_secret` must NEVER live in browser/mobile client code. The pre-request minting here is only a convenience for testing in Postman.\n- `st_token` is **single-use** and expires in **120s** - run Validate immediately after Handshake. Re-run Handshake to get a fresh one.\n- `fms_token` lasts **12h**; when it expires, run the flow again.\n- If your app uses **RS256** or you already have a handshake token from your backend, set `auto_mint = false` and paste the token into `handoff_jwt` yourself.\n- If FMS resolves your users by **external_id** (not email), set `external_id` and FMS will match on that.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Handshake (server -> server)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Mints the short-lived HS256 handshake JWT from `shared_secret`.",
+              "// Set `auto_mint = false` (or leave `shared_secret` empty) to skip this",
+              "// and use a `handoff_jwt` you paste in yourself (e.g. RS256 from your backend).",
+              "const auto = pm.collectionVariables.get('auto_mint');",
+              "const secret = pm.collectionVariables.get('shared_secret');",
+              "if (auto !== 'false' && secret) {",
+              "  const CryptoJS = require('crypto-js');",
+              "  const b64url = (wa) => CryptoJS.enc.Base64.stringify(wa).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+              "  const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+              "  const now = Math.floor(Date.now() / 1000);",
+              "  let jti;",
+              "  try { jti = require('uuid').v4(); } catch (e) { jti = String(now) + Math.random().toString(16).slice(2); }",
+              "  const header = { alg: 'HS256', typ: 'JWT' };",
+              "  const payload = {",
+              "    iss: pm.collectionVariables.get('issuer') || pm.collectionVariables.get('app'),",
+              "    aud: pm.collectionVariables.get('audience') || 'fms',",
+              "    email: pm.collectionVariables.get('user_email'),",
+              "    iat: now,",
+              "    exp: now + 120,",
+              "    jti: jti",
+              "  };",
+              "  const extId = pm.collectionVariables.get('external_id');",
+              "  if (extId) { payload.sub = extId; }",
+              "  const data = enc(header) + '.' + enc(payload);",
+              "  const sig = b64url(CryptoJS.HmacSHA256(data, secret));",
+              "  pm.collectionVariables.set('handoff_jwt', data + '.' + sig);",
+              "  console.log('[FMS SSO] minted handoff_jwt (valid 120s) for', payload.email);",
+              "} else {",
+              "  console.log('[FMS SSO] auto_mint off / no shared_secret -> using existing handoff_jwt');",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "let res = {};",
+              "try { res = pm.response.json(); } catch (e) {}",
+              "pm.test('Handshake returns 200', () => pm.response.to.have.status(200));",
+              "pm.test('status:true + st_token present', () => {",
+              "  pm.expect(res.status, 'status').to.eql(true);",
+              "  pm.expect(res.data && res.data.st_token, 'st_token').to.be.a('string');",
+              "});",
+              "if (res.data && res.data.st_token) {",
+              "  pm.collectionVariables.set('st_token', res.data.st_token);",
+              "  if (res.data.redirect_url) { pm.collectionVariables.set('redirect_url', res.data.redirect_url); }",
+              "  console.log('[FMS SSO] st_token stored; redirect_url =', res.data.redirect_url);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{handoff_jwt}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/sso/{{app}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "sso", "{{app}}"]
+        },
+        "description": "Server-to-server. Your backend sends a handshake JWT (HS256 shared secret, or RS256) in the `Authorization` header.\n\n**Handshake JWT required claims**\n- `iss`  = your registered issuer (defaults to the app slug)\n- `aud`  = `fms`\n- `email` = the user's email (or `sub` if FMS resolves you by external_id)\n- `iat`  = now (auto-set by JWT libs)\n- `exp`  = short, e.g. now + 120s  (FMS rejects anything older than 5 min)\n\n**Success 200**\n```\n{ \"status\": true, \"data\": { \"st_token\": \"...\", \"redirect_url\": \"https://fms.onmobilise.com/sso/<app>\" }, \"msg\": \"...\" }\n```\n**Errors**\n- `404 Unknown SSO application` - slug not registered/enabled on this FMS server\n- `401 Unauthorized` - bad/expired/stale JWT, or the user is not provisioned/active in FMS"
+      }
+    },
+    {
+      "name": "2. Validate (ticket -> FMS token)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "let res = {};",
+              "try { res = pm.response.json(); } catch (e) {}",
+              "pm.test('Validate returns 200', () => pm.response.to.have.status(200));",
+              "pm.test('status:true + FMS token present', () => {",
+              "  pm.expect(res.status, 'status').to.eql(true);",
+              "  pm.expect(res.data && res.data.token, 'token').to.be.a('string');",
+              "});",
+              "if (res.data && res.data.token) {",
+              "  pm.collectionVariables.set('fms_token', res.data.token);",
+              "  console.log('[FMS SSO] fms_token stored. user =', JSON.stringify(res.data.user));",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{st_token}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/sso/{{app}}/validate",
+          "host": ["{{base_url}}"],
+          "path": ["api", "sso", "{{app}}", "validate"]
+        },
+        "description": "Exchange the single-use `st_token` for a normal **FMS token**. This is the call a web SPA or an API client makes (no redirect, no cookie).\n\n**Body**\n```\n{ \"token\": \"<st_token from step 1>\" }\n```\n**Success 200**\n```\n{ \"status\": true, \"data\": { \"token\": \"<FMS JWT, 12h>\", \"user\": { \"id\":..., \"email\":..., \"role\":..., \"tenant_id\":..., \"organisation_id\":..., \"name\":... } }, \"msg\": \"SSO sign-in successful\" }\n```\n**Errors**\n- `401 Invalid or expired sign-in token`\n- `401 Token not valid for this application`  (st_token minted for a different app)\n- `401 Sign-in token already used`  (single-use - mint a fresh one via step 1)\n- `403 Account is unavailable`\n\nUse `data.token` as `Authorization: Bearer <token>` on every FMS endpoint from here on."
+      }
+    },
+    {
+      "name": "3. Land (browser cookie - OPTIONAL, run in a browser)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/sso/{{app}}/land?token={{st_token}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "sso", "{{app}}", "land"],
+          "query": [
+            { "key": "token", "value": "{{st_token}}" }
+          ]
+        },
+        "description": "Alternative to Validate for a pure browser flow: FMS sets an HttpOnly `fm_session` cookie and **302-redirects** into the FMS web app (default `/overview`). On failure it redirects to `/login?sso_error=1`.\n\nThis is meant to be opened by the **browser**, not Postman (Postman won't follow the redirect into a logged-in UI, and the cookie is HttpOnly). Typical web use:\n1. Your backend runs step 1 (Handshake) and gets `st_token`.\n2. Your backend redirects the browser to `{{base_url}}/api/sso/{{app}}/land?token=<st_token>`.\n\nPrefer this over step 2 for web apps if you want the token kept in an HttpOnly cookie (XSS-safe) instead of localStorage."
+      }
+    },
+    {
+      "name": "4. Protected FMS call (proves the token)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{fms_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/facilities?limit=5",
+          "host": ["{{base_url}}"],
+          "path": ["api", "facilities"],
+          "query": [
+            { "key": "limit", "value": "5" }
+          ]
+        },
+        "description": "Sanity check: any protected FMS endpoint accepts the FMS token as a Bearer header. A `200` here means SSO fully worked. Swap the path for whatever endpoint your integration needs."
+      }
+    }
+  ],
+  "variable": [
+    { "key": "base_url", "value": "https://fms.onmobilise.com", "type": "string" },
+    { "key": "app", "value": "embassy", "type": "string" },
+    { "key": "user_email", "value": "user@company.com", "type": "string" },
+    { "key": "shared_secret", "value": "", "type": "string" },
+    { "key": "issuer", "value": "", "type": "string" },
+    { "key": "audience", "value": "fms", "type": "string" },
+    { "key": "external_id", "value": "", "type": "string" },
+    { "key": "auto_mint", "value": "true", "type": "string" },
+    { "key": "handoff_jwt", "value": "", "type": "string" },
+    { "key": "st_token", "value": "", "type": "string" },
+    { "key": "redirect_url", "value": "", "type": "string" },
+    { "key": "fms_token", "value": "", "type": "string" }
+  ]
+}

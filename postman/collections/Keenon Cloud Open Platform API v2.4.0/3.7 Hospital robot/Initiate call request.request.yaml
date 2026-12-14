@@ -1,0 +1,45 @@
+$kind: http-request
+description: |-
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | targetPoints | array | yes | Target point information |
+  | targetPoints[].id | int | yes | Point ID |
+  | targetPoints[].name | string | yes | Point name |
+  | targetPoints[].group | string | yes | Point group |
+  | urgency | int | yes | 0 normal, 1 urgent |
+  | taskDescription | string | no | |
+  | taskType | int | yes | 0 call, 1 loading/unloading, 2 disinfection, 3 charging, 4 return |
+  | excutorType | int | yes | 0 immediate, 1 scheduled |
+  | taskMode | string | yes | 0 SN-specified, 1 smart recommendation |
+  | robotName | string | yes | |
+  | robotSn | string | yes | |
+  | attachMsg | json string | yes | e.g. `{"orderInfo":[{"orderNo":"S2222222","deliveryPointId":"1"}]}` |
+  | orderinfo | jsonArray | yes | Additional order info: `orderNo`, `deliveryPointId`, `orderNum`, `orderName`, `orderDetail` |
+url: "{{base_url}}/api/open/service/v1/task"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "targetPoints": [
+        {
+          "id": "1",
+          "name": "2",
+          "group": "Group Name"
+        }
+      ],
+      "urgency": 0,
+      "taskDescription": "Task description",
+      "taskType": 0,
+      "excutorType": 0,
+      "taskTemplateId": "",
+      "taskMode": "0",
+      "robotSn": "{{robotSn}}"
+    }
+settings: {}
+order: 3000

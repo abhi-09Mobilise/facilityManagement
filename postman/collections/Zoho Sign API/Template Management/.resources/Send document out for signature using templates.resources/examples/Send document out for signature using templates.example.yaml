@@ -1,0 +1,46 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/templates/:Template_Id/createdocument
+  method: POST
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  pathVariables:
+    - key: Template_Id
+      value: ""
+      description: Template_id of which template's document to be sent out for signature
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: |-
+          {
+              "templates": {
+                  "actions": [
+                      {
+                          "action_type" : "SIGN" ,
+                          "recipient_email" : "abc@example.com" ,
+                          "recipient_name" : "Alex James" ,
+                          "action_id" : "2385678905031024" ,
+                          "verify_recipient" : "false" ,
+                          "role" : "Signer"
+                      }
+                  ],
+                  "notes" : "Sign this doc"
+              }
+          }
+        description: Enter the values to the keys appropriately.
+      - type: text
+        key: is_quicksend
+        value: true / false
+        description: Quick send criteria [true/false]
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

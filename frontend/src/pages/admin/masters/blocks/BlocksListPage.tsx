@@ -38,9 +38,9 @@ export default function BlocksListPage() {
     const params: Record<string, unknown> = { limit: 200 };
     if (scope.tenantId !== null)       params.tenant_id       = scope.tenantId;
     if (scope.organisationId !== null) params.organisation_id = scope.organisationId;
-    if (filter.customerId !== null)    params.customer_id     = filter.customerId;
+    if (scope.customerId !== null)     params.customer_id     = scope.customerId;
     sitesApi.list(params).then((r) => setSites((r.data?.data as Site[]) || [])).catch(() => setSites([]));
-  }, [scope.tenantId, scope.organisationId, filter.customerId]);
+  }, [scope.tenantId, scope.organisationId, scope.customerId]);
 
   async function load() {
     setLoading(true);
@@ -48,7 +48,7 @@ export default function BlocksListPage() {
       const params: Record<string, unknown> = { page, limit: pageSize, q };
       if (scope.tenantId !== null)       params.tenant_id       = scope.tenantId;
       if (scope.organisationId !== null) params.organisation_id = scope.organisationId;
-      if (filter.customerId !== null)    params.customer_id     = filter.customerId;
+      if (scope.customerId !== null)     params.customer_id     = scope.customerId;
       if (filter.siteId !== null)        params.site_id         = filter.siteId;
       const r = await blocksApi.list(params);
       setRows(r.data?.data || []);
@@ -60,7 +60,7 @@ export default function BlocksListPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, q, scope.tenantId, scope.organisationId, filter.customerId, filter.siteId]);
+  }, [page, pageSize, q, scope.tenantId, scope.organisationId, scope.customerId, filter.siteId]);
 
   useRegisterRefresh(load);
 

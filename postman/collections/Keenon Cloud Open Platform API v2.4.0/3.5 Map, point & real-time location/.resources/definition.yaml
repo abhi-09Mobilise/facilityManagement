@@ -1,0 +1,3 @@
+$kind: collection
+description: Map raster data, configured points, live robot coordinates and battery.
+order: 4000

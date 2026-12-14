@@ -25,6 +25,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Rehydrate from localStorage so a page refresh doesn't kick the user out.
+    // (SSO sign-in stores the token here via loginWithToken, same as login.)
+    // (SSO sign-in stores the token here via loginWithToken, same as login.)
     const raw = localStorage.getItem('fm_user');
     if (raw) {
       try { setUser(JSON.parse(raw)); } catch { /* ignore */ }
@@ -52,6 +54,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    // Clears the HttpOnly SSO cookie server-side too (no-op for localStorage logins).
+    authApi.logout().catch(() => { /* ignore network / no session */ });
+    // Clears the HttpOnly SSO cookie server-side too (no-op for localStorage logins).
+    authApi.logout().catch(() => { /* ignore network / no session */ });
     localStorage.removeItem('fm_token');
     localStorage.removeItem('fm_user');
     setUser(null);

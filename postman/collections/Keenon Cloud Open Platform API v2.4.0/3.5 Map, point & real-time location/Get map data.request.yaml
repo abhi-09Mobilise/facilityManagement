@@ -1,0 +1,23 @@
+$kind: http-request
+description: |-
+  **Compatibility**: W series >= v1.11.0, C series >= v3.5.3.
+
+  **Response `data`**: `content` (byte[] binary stream), `originPosition` with `isDynamic` (rendering requires different calculations depending on this flag), `width`, `height`, `originX`, `originY`.
+
+  _Note: the PDF prints this path without the leading slash (`api/open/...`); it is the same endpoint._
+url: "{{base_url}}/api/open/custom/robot/map?sceneCode={{sceneCode}}&buildingInfo=&floorInfo=1"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: sceneCode
+    value: "{{sceneCode}}"
+    description: Required. Scene code
+  - key: buildingInfo
+    value: ""
+    description: Optional. Building information
+  - key: floorInfo
+    value: "1"
+    description: Required. Floor information
+settings: {}
+order: 1000

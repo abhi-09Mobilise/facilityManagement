@@ -1,0 +1,14 @@
+$kind: http-request
+description: |-
+  Alternative to Validate for a pure browser flow: FMS sets an HttpOnly `fm_session` cookie and **302-redirects** into the FMS web app (default `/overview`). On failure it redirects to `/login?sso_error=1`.
+
+  This is meant to be opened by the **browser**, not Postman (Postman won't follow the redirect into a logged-in UI, and the cookie is HttpOnly). Typical web use:
+  1. Your backend runs step 1 (Handshake) and gets `st_token`.
+  2. Your backend redirects the browser to `{{base_url}}/api/sso/{{app}}/land?token=<st_token>`.
+
+  Prefer this over step 2 for web apps if you want the token kept in an HttpOnly cookie (XSS-safe) instead of localStorage.
+url: "{{base_url}}/api/sso/{{app}}/land?token={{st_token}}"
+method: GET
+queryParams:
+  token: "{{st_token}}"
+order: 3000

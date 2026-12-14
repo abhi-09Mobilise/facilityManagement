@@ -1,0 +1,21 @@
+$kind: http-request
+description: |-
+  **Body**: `orderNo` (string, required).
+
+  **Response `data`**: `taskId`, `taskUuid` (parent task UUID), `departId`, `departName`, `startPower`, `startTime`, `targetId`, `target`, `endPower`, `endTime`, `mileage` (km), `duration`, `waitTime`, `doorId`, `remark`, `orderNo`,
+  `status` (-1 created, 0 completed, 1 failed, 2 canceled, 3 passive cancel, 4 delivery started, 5 arrived),
+  `taskType` (1 delivery, 2 return, 3 charging, 11 call, 17 disinfection, 18 loading/unloading),
+  `reason` (101 no pickup, 102/103 delivery timeout, 104 app crash).
+url: "{{base_url}}/api/open/service/v1/subTask/list"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "orderNo": ""
+    }
+settings: {}
+order: 4000

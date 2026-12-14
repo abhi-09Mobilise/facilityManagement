@@ -1,0 +1,36 @@
+$kind: http-request
+description: |-
+  **Response `data.entities[]`**: `storeId`, `robotSn`, `id` (task ID), `cleanName`, `startTime`/`endTime` (`hh:mm`), `timeCleanType` (1 quantitative, 2 regular), `cycleType` (0 once, 1 recurring, 2 daily), `cleanTimes`, `cleanModel`, `floorName`, `areaName`, `cleanSpend` (seconds), `cleanArea`.
+
+  Envelope also has `count`, `currentPage`, `pageSize`.
+url: "{{base_url}}/api/open/custom/clean/strategy/list?storeId={{storeId}}&robotSn={{robotSn}}&cleanName=&currentPage=1&pageSize=20"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store ID
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Optional. Robot SN
+  - key: cleanName
+    value: ""
+    description: Optional. Task name
+  - key: currentPage
+    value: "1"
+    description: Optional. Page number, default 1
+  - key: pageSize
+    value: "20"
+    description: Optional. Page size, default 20, max 100
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      const e = j.data && j.data.entities;
+      if (j.code === 610000 && e && e.length) {
+          pm.collectionVariables.set('strategyId', e[0].id);
+      }
+    language: text/javascript
+settings: {}
+order: 1000

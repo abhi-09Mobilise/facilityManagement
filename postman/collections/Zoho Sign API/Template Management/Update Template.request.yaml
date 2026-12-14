@@ -1,0 +1,102 @@
+$kind: http-request
+description: This will help you to update an existing template.
+url: "{{SIGN_URL}}/api/v1/templates/:Template_Id"
+method: PUT
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Template_Id
+    value: ""
+    description: Template Id to which update has to be done.
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+        	"templates":{
+        		"document_fields":[
+        	{
+        		"fields":{
+        			"image_fields":[],
+        			"date_fields":[],
+        			"check_boxes":[],
+        			"radio_groups":[],
+        			"text_fields":[
+        			{
+        				"field_type_id":"",
+        				"field_name":"",
+        				"field_label":"",
+        				"document_id":"",
+        				"field_category":"",
+        				"is_mandatory":,
+        				"page_no":,
+        				"x_value":"",
+        				"y_value":"",
+        				"width":"",
+        				"height":"",
+        				"text_property":{
+        					"font":"",
+        					"font_size":,
+        					"font_color":""
+        				}
+        			}
+        			],
+        			"dropdown_fields":[]
+        		},
+        		"document_id":"",
+        		"deleted_fields":[]
+        	}
+        	],
+        	"deleted_actions":[],
+        		"actions":[
+        		{
+        			"action_id":"",
+        			"action_type":"",
+        			"signing_order":,
+        			"recipient_name":"",
+        			"role":"",
+        			"recipient_email":"",
+        			"recipient_phonenumber":"",
+        			"recipient_countrycode":"",
+        			"private_notes":"",
+        			"verify_recipient":,
+        			"deleted_fields":[],
+        			"deleted_radio_fields":[],
+        			"fields":{
+        				"text_fields":[],
+        				"image_fields":[
+        				{
+        					"field_type_id":"",
+        					"field_name":"",
+        					"field_type_name":"",
+        					"document_id":"",
+        					"field_category":"",
+        					"action_id":"",
+        					"is_mandatory":,
+        					"page_no":,
+        					"field_label":"",
+        					"x_value":"",
+        					"y_value":"",
+        					"width":"",
+        					"height":"",
+        					"is_resizable":
+        				}
+        				],
+        				"date_fields":[],
+        				"check_boxes":[],
+        				"radio_groups":[],
+        				"dropdown_fields":[],
+        				"file_fields":[]
+        			}	
+        		}
+        		]
+        	}
+        }
+      description: Enter template details in appropriate key
+settings: {}
+examples: ./.resources/Update Template.resources/examples
+order: 2000

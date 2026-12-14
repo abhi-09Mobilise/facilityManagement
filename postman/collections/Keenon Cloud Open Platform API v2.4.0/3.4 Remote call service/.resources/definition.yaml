@@ -1,0 +1,6 @@
+$kind: collection
+description: |-
+  Remotely send a robot to a specified position.
+
+  Prefer the webhook callback over polling. If polling, keep the interval around 3s — frequent access triggers risk control and can disable the IP or client_id.
+order: 3000

@@ -1,0 +1,41 @@
+$kind: collection
+description: |-
+  Integrate your application with FMS Single Sign-On.
+
+  ## Model
+  Your backend proves who the user is with a short-lived **handshake JWT** -> FMS returns a single-use **st_token** -> you exchange it for an **FMS token** that your client uses as `Authorization: Bearer` on every FMS API.
+
+  This mirrors the OAuth authorization-code flow: handshake JWT = signed assertion, st_token = one-time code, validate = code->token exchange.
+
+  ## How to use this collection
+  1. Open the collection **Variables** tab and set:
+     - `base_url` (default prod)
+     - `app`  (your registered slug, e.g. `embassy` or `vms`)
+     - `user_email` (an existing, active FMS user)
+     - `shared_secret` (the HS256 secret FMS registered for your app)
+  2. Run the requests **in order**:
+     - **1. Handshake** mints the handshake JWT in a pre-request script (from `shared_secret`), POSTs it, and stores `st_token`.
+     - **2. Validate** exchanges `st_token` for `fms_token`.
+     - **4. Protected call** proves `fms_token` works on a normal FMS API.
+
+  You can also run the whole thing with the Collection Runner.
+
+  ## Notes for the team
+  - The handshake is **server-to-server** -> the `shared_secret` must NEVER live in browser/mobile client code. The pre-request minting here is only a convenience for testing in Postman.
+  - `st_token` is **single-use** and expires in **120s** - run Validate immediately after Handshake. Re-run Handshake to get a fresh one.
+  - `fms_token` lasts **12h**; when it expires, run the flow again.
+  - If your app uses **RS256** or you already have a handshake token from your backend, set `auto_mint = false` and paste the token into `handoff_jwt` yourself.
+  - If FMS resolves your users by **external_id** (not email), set `external_id` and FMS will match on that.
+variables:
+  base_url: https://fms.onmobilise.com
+  app: embassy
+  user_email: user@company.com
+  shared_secret: ""
+  issuer: ""
+  audience: fms
+  external_id: ""
+  auto_mint: "true"
+  handoff_jwt: ""
+  st_token: ""
+  redirect_url: ""
+  fms_token: ""

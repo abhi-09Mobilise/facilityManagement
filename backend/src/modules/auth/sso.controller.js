@@ -20,10 +20,12 @@ const { query } = require('../../db/pool');
 const { ok, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const config = require('../../config');
+
 const { signToken } = require('../../middleware/auth');
 const {
   verifyEmbassyToken, verifyAppHandshake, mintStToken, verifyStToken, EmbassySsoError,
 } = require('../../middleware/embassySso');
+
 
 // Resolve the Embassy user id (token `sub`) to an FMS user through external_id.
 // Mirrors the SELECT auth.controller.login uses so signToken()/publicUser()

@@ -1,0 +1,45 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/templates
+  method: POST
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  body:
+    type: formdata
+    content:
+      - type: file
+        key: file
+        src: []
+        description: Select file to create as template.
+      - type: text
+        key: data
+        value: |-
+          {
+              "templates":{
+                  "template_name" : "Agreement" ,
+                  "expiration_days" : 5,
+                  "is_sequential" : true,
+                  "reminder_period" : 2,
+                  "email_reminders" : true,
+                  "actions" : [
+                      {
+                          "action_type" : "SIGN",
+                          "signing_order" : 0,
+                          "role" : "SIGNER",
+                          "private_notes" : "Sign this doc within 5 days",
+                          "verify_recipient" : false
+                      }
+                  ]
+              }
+          }
+        description: Enter the details of template appropriately.
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

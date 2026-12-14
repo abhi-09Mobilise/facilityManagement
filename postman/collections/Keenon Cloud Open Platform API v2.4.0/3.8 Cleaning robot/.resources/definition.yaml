@@ -1,0 +1,8 @@
+$kind: collection
+description: |-
+  Cleaning (C series) robot schedules, task records, status, areas and remote commands.
+
+  **mainState**: 1 idle, 2 operate, 3 work, 4 charge, -1 offline.
+
+  **subState**: 11 idle, 21 in operation, 30 charging default, 31 charging matching, 32 charging, 33 under pile, 34 line charging, 40 working default, 41 navigating, 42 cleaning, 43 self-cleaning, 44 returning, 45 cleaning paused, 46 return paused, 47 hand-push work, -1 offline.
+order: 7000

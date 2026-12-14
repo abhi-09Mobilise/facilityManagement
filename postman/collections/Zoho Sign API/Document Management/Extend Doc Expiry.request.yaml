@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id/extend"
+method: PUT
+pathVariables:
+  Request_Id: ""
+body:
+  type: urlencoded
+  content:
+    expire_by: ""
+settings: {}
+examples: ./.resources/Extend Doc Expiry.resources/examples
+order: 20000

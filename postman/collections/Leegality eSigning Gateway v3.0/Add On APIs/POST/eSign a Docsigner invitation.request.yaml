@@ -1,0 +1,19 @@
+$kind: http-request
+url: https://sandbox.leegality.com/api/v3.0/sign/docSigner/invitation
+method: POST
+headers:
+  X-Auth-Token: ""
+body:
+  type: json
+  content: "{\r
+
+    \  \"signUrl\": \"string\",\r
+
+    \  \"profileId\": \"string\",\r
+
+    \  \"consent\": \"By using this authenticated API and the ProfileID associated with this Document Signer Certificate, I agree that the Document Signer Certificate saved in this Account will be used to eSign documents for me. I also understand that recipients of such electronic documents will be able to see my signing details.\"\r
+
+    }"
+auth:
+  type: noauth
+order: 4000

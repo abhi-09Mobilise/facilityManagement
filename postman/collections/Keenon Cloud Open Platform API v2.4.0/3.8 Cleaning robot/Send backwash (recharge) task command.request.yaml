@@ -1,0 +1,20 @@
+$kind: http-request
+description: |-
+  Sends the robot to backwash / recharge. `bizType` returned is `CleanRobotRechargeTask`.
+
+  **Response `data`**: `code` (remote control receipt code), `robotSn`, `bizType`.
+
+  **Receipt codes**: 610000 success, 615001 robot offline, 615025 robot response timeout, 615028 max 5 floors to clean, 615029 wrong cleaning frequency range, 615030 wrong cleaning cycle, 615031 select an area with a path, 615032 wrong cleaning task type, 5000 robot in operation, 5001 robot not idle, 5003 robot performing current task, 5004 no tasks to perform, 5005 backflush self-check failed, 5006 continue task self-check failed, 5007 robot working, 5008 matching charging pile, 5009 taking elevator, 5010 robot paused, 5011 remote operation too frequent, 5012 robot dispatching, 5013 self-cleaning, 5014 positioning lost, 5015 app running in background, 5016 failed to create shift task, 5017 failed to modify shift task, 5018 temporary task startup self-check failed, 5019 return point does not exist, 5020 region does not exist, 5021 duplicate task name, 5022 region ID does not exist, 5023 temporary task startup failed, 5024 failed to enable/disable scheduled task, 5025 cleaning mode does not exist, 5026 end time must be after start time, 5027 wrong time format, 5028 data verification failed, 5029 failed to delete task, 290001 unknown error.
+url: "{{base_url}}/api/open/custom/clean/robot/recharge/task"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "robotSn": "{{robotSn}}"
+    }
+settings: {}
+order: 5000

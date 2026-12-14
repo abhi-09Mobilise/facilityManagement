@@ -1,0 +1,41 @@
+$kind: http-request
+description: This will help you to create a new template.
+url: "{{SIGN_URL}}/api/v1/templates"
+method: POST
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: ""
+      description: Select file to create as template.
+    - type: text
+      key: data
+      value: |-
+        {
+            "templates":{
+                "template_name" : " ",
+                "expiration_days" : ,
+                "is_sequential" : ,
+                "reminder_period" : ,
+                "email_reminders" : ,
+                "actions" : [
+                    {
+                        "action_type" : " ",
+                        "signing_order" : ,
+                        "role" : " ",
+                        "private_notes" : " ",
+                        "verify_recipient" : 
+                    }
+                ]
+            }
+        }
+      description: Enter the details of template appropriately.
+settings: {}
+examples: ./.resources/Create Template.resources/examples
+order: 1000

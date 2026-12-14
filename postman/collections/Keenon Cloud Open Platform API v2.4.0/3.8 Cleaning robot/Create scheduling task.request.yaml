@@ -1,0 +1,49 @@
+$kind: http-request
+description: |-
+  Creates a recurring/scheduled cleaning task. `bizType` returned is `AddCleanStrategy`.
+
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | cleanName | String | yes | Task name |
+  | areaIdList | Array | yes | Cleaning area IDs. Can cross floors; no automatic area optimisation; total floors covered cannot exceed 6 |
+  | timeCleanType | Integer | yes | 1 quantitative, 2 scheduled |
+  | startTime | String | yes | `hh:mm` |
+  | endTime | String | no | `hh:mm`, requires `timeCleanType` = 2 |
+  | cycleType | String | yes | 0 once only, 1 recurring, 2 daily |
+  | cycleDetail | String | no | For recurring: numbers 1-7 comma separated |
+  | cleanModelId | String | yes | Cleaning mode Id |
+  | cleanTimes | Integer | yes | 1-5 |
+  | backPointId | Integer | yes | Return point Id |
+  | robotSn | String | yes | Robot SN |
+
+  **Response `data`**: `code` (remote control receipt code), `robotSn`, `bizType`.
+
+  **Receipt codes**: 610000 success, 615001 robot offline, 615025 robot response timeout, 615028 max 5 floors to clean, 615029 wrong cleaning frequency range, 615030 wrong cleaning cycle, 615031 select an area with a path, 615032 wrong cleaning task type, 5000 robot in operation, 5001 robot not idle, 5003 robot performing current task, 5004 no tasks to perform, 5005 backflush self-check failed, 5006 continue task self-check failed, 5007 robot working, 5008 matching charging pile, 5009 taking elevator, 5010 robot paused, 5011 remote operation too frequent, 5012 robot dispatching, 5013 self-cleaning, 5014 positioning lost, 5015 app running in background, 5016 failed to create shift task, 5017 failed to modify shift task, 5018 temporary task startup self-check failed, 5019 return point does not exist, 5020 region does not exist, 5021 duplicate task name, 5022 region ID does not exist, 5023 temporary task startup failed, 5024 failed to enable/disable scheduled task, 5025 cleaning mode does not exist, 5026 end time must be after start time, 5027 wrong time format, 5028 data verification failed, 5029 failed to delete task, 290001 unknown error.
+url: "{{base_url}}/api/open/custom/clean/robot/strategy/task"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cleanName": "21",
+      "timeCleanType": 1,
+      "startTime": "12:09",
+      "endTime": "13:56",
+      "cycleType": "1",
+      "cycleDetail": "1,3,5,7",
+      "cleanModelId": "0e5ae0c96fc44cb98a20ac297db05d33",
+      "areaIdList": [
+        "3993823cd5f3479c82701c9306c9bbf8",
+        "5d8126e73aff414c8022f2bd65b4ab54"
+      ],
+      "cleanTimes": 1,
+      "backPointId": "811",
+      "robotSn": "{{robotSn}}"
+    }
+settings: {}
+order: 11000

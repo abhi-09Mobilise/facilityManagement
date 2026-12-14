@@ -1,0 +1,16 @@
+$kind: http-request
+name: POST /v1/ocr/driving-license — Driving License OCR
+description: |+
+  **Cost: 5 tokens per call.**
+
+url: "{{baseUrl}}/v1/ocr/driving-license"
+method: POST
+headers:
+  X-API-Key: "{{apiKey}}"
+  X-Environment: "{{environment}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+settings: {}
+order: 4000

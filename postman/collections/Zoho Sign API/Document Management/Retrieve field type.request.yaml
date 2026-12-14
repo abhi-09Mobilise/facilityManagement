@@ -1,0 +1,11 @@
+$kind: http-request
+description: This will help you to retrieve field type.
+url: "{{SIGN_URL}}/api/v1/fieldtypes"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+settings: {}
+order: 16000

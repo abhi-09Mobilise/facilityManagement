@@ -1,0 +1,19 @@
+{
+  "name": "socampus-pms-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads the Socampus/FMS MySQL (fms_db) and syncs its org hierarchy + users into the PMS database. Mirror of sodexo-bridge, pointed the other way: Socampus is the SOURCE (read-only), PMS is the DESTINATION (write).",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "pull:users": "node scripts/pull_users.js",
+    "preview:users": "node scripts/preview_users.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0"
+  }
+}

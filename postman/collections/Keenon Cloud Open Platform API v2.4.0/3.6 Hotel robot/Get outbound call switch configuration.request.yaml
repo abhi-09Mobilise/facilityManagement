@@ -1,0 +1,20 @@
+$kind: http-request
+description: |-
+  **Response `data`**: boolean — true on, false off (default true).
+
+  **Compatibility**: W series, hotel APP >= v1.12.0.
+
+  _Note: the doc lists this path without the `/api/open` prefix._
+url: "{{base_url}}/custom/robot/call/config/:storeId/:robotSn"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+pathVariables:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Store Id
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Robot SN
+settings: {}
+order: 6000

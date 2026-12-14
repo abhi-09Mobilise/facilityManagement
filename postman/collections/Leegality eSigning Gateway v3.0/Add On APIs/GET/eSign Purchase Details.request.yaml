@@ -1,0 +1,20 @@
+$kind: http-request
+url: https://sandbox.leegality.com/api/v3.0/wallet/balance/list?completed&max&offset
+method: GET
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+queryParams:
+  - key: completed
+    value: null
+    description: If list of completed purchases is to be fetches in response. Passed as boolean
+  - key: max
+    value: null
+    description: Max Records in list
+  - key: offset
+    value: null
+    description: Pass for pagination
+auth:
+  type: noauth
+order: 5000

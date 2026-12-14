@@ -1,0 +1,49 @@
+$kind: http-request
+description: |-
+  Exchange `client_id` + `client_secret` for an `access_token`.
+
+  **Notes from the doc**
+  - Default lifetime is 7200s, but parse `expires_in` dynamically rather than hardcoding it.
+  - Every subsequent valid request extends the token validity; re-calling this endpoint does NOT reset it.
+  - All other endpoints require header `Authorization: bearer <access_token>`.
+
+  **Body** (`application/x-www-form-urlencoded`)
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | client_id | String | yes | |
+  | client_secret | String | yes | |
+  | grant_type | String | yes | fixed value `client_credentials` |
+
+  **Response**: `access_token`, `token_type` (fixed `bearer`), `expires_in` (seconds), `scope`.
+url: "{{base_url}}/api/open/oauth/token"
+method: POST
+headers:
+  Content-Type: application/x-www-form-urlencoded
+body:
+  type: urlencoded
+  content:
+    client_id: "{{client_id}}"
+    client_secret: "{{client_secret}}"
+    grant_type: client_credentials
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      // Cache the token + expiry for the collection pre-request script
+      if (pm.response.code === 200) {
+          const j = pm.response.json();
+          if (j.access_token) {
+              pm.collectionVariables.set('access_token', j.access_token);
+              const ttl = Number(j.expires_in || 7200);
+              pm.collectionVariables.set('token_expires_at', Date.now() + (ttl - 60) * 1000);
+              console.log('access_token cached, expires in ' + ttl + 's');
+          }
+      }
+      pm.test('token returned', function () {
+          pm.expect(pm.response.json()).to.have.property('access_token');
+      });
+    language: text/javascript
+settings: {}
+order: 1000

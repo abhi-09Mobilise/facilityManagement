@@ -1,0 +1,46 @@
+$kind: http-request
+name: 2. Validate (ticket -> FMS token)
+description: |-
+  Exchange the single-use `st_token` for a normal **FMS token**. This is the call a web SPA or an API client makes (no redirect, no cookie).
+
+  **Body**
+  ```
+  { "token": "<st_token from step 1>" }
+  ```
+  **Success 200**
+  ```
+  { "status": true, "data": { "token": "<FMS JWT, 12h>", "user": { "id":..., "email":..., "role":..., "tenant_id":..., "organisation_id":..., "name":... } }, "msg": "SSO sign-in successful" }
+  ```
+  **Errors**
+  - `401 Invalid or expired sign-in token`
+  - `401 Token not valid for this application`  (st_token minted for a different app)
+  - `401 Sign-in token already used`  (single-use - mint a fresh one via step 1)
+  - `403 Account is unavailable`
+
+  Use `data.token` as `Authorization: Bearer <token>` on every FMS endpoint from here on.
+url: "{{base_url}}/api/sso/{{app}}/validate"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "token": "{{st_token}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      let res = {};
+      try { res = pm.response.json(); } catch (e) {}
+      pm.test('Validate returns 200', () => pm.response.to.have.status(200));
+      pm.test('status:true + FMS token present', () => {
+        pm.expect(res.status, 'status').to.eql(true);
+        pm.expect(res.data && res.data.token, 'token').to.be.a('string');
+      });
+      if (res.data && res.data.token) {
+        pm.collectionVariables.set('fms_token', res.data.token);
+        console.log('[FMS SSO] fms_token stored. user =', JSON.stringify(res.data.user));
+      }
+    language: text/javascript
+order: 2000

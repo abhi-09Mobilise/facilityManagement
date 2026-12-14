@@ -1,0 +1,22 @@
+$kind: http-request
+name: POST /v1/ongrid/udyam — Udyam Registration Verification
+description: |-
+  **Cost: 5 tokens per call.**
+
+
+
+  Live verification against the authoritative government source via onGrid.
+url: "{{baseUrl}}/v1/ongrid/udyam"
+method: POST
+headers:
+  X-API-Key: "{{apiKey}}"
+  X-Environment: "{{environment}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "udyamNumber": "UDYAM-MH-12-0001234"
+    }
+settings: {}
+order: 3000

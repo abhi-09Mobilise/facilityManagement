@@ -1,0 +1,9 @@
+$kind: http-request
+name: GET /v1/health
+description: Liveness probe. No auth, no token cost.
+url: "{{baseUrl}}/v1/health"
+method: GET
+auth:
+  type: noauth
+settings: {}
+order: 1000

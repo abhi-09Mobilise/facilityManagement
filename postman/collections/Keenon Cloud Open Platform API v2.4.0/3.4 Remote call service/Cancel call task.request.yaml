@@ -1,0 +1,17 @@
+$kind: http-request
+description: |-
+  Cancels an in-flight call task.
+
+  **Compatibility**: T series food delivery >= v1.8.0, W series hotel >= v1.6.0.
+
+  **Response**: `code`, `msg` only.
+url: "{{base_url}}/api/open/scene/v1/robot/call/task?taskNo={{taskNo}}"
+method: DELETE
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: taskNo
+    value: "{{taskNo}}"
+    description: Required. Task Id
+settings: {}
+order: 8000

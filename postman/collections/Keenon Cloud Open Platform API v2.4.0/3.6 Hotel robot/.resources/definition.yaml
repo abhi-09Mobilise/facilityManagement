@@ -1,0 +1,3 @@
+$kind: collection
+description: "Hotel (W series) robot capabilities: position, cabins, outbound-call config, dispatch orders and elevator riding."
+order: 5000

@@ -39,7 +39,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { Organisation, Role, Tenant } from '@/types';
+import type { Customer, Organisation, Role, Tenant } from '@/types';
 
 interface NavItem {
   to: string;
@@ -145,6 +145,7 @@ const SIDEBAR_W = 248;
 import BackButton from '@/components/BackButton';
 import { tenantsApi } from '@/api/tenants.api';
 import { organisationsApi } from '@/api/organisations.api';
+import { customersApi } from '@/api/customers.api';
 
 export default function AppLayout() {
   return (
@@ -176,13 +177,15 @@ function AppLayoutInner() {
   // this component just owns the dropdown option lists.
   const isSuper       = user?.role === 'super_admin';
   const isTenantAdmin = user?.role === 'tenant_admin';
-  const showTenantPicker = !!isSuper;
-  const showOrgPicker    = !!(isSuper || isTenantAdmin);
+  const showTenantPicker   = !!isSuper;
+  const showOrgPicker      = !!(isSuper || isTenantAdmin);
+  const showCustomerPicker = !!(isSuper || isTenantAdmin);
 
   const scope = useTenantScope();
 
   const [tenants, setTenants]    = useState<Tenant[]>([]);
   const [organisations, setOrgs] = useState<Organisation[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
 
   // Load the tenant list once for super_admin. tenant_admin never needs it
   // (their tenant is on the JWT).
@@ -233,6 +236,26 @@ function AppLayoutInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showOrgPicker, isTenantAdmin, scope.tenantId, user?.tenant_id]);
 
+  // Load customers whenever the effective tenant or org changes. Unlike the org
+  // picker this does NOT auto-pick — "All customers" (null) is a valid scope, so
+  // the customer filter stays optional. A remembered customer that no longer
+  // belongs to the current tenant/org is dropped back to "All".
+  useEffect(() => {
+    if (!showCustomerPicker) return;
+    const effectiveTenantId = isTenantAdmin ? user?.tenant_id : scope.tenantId;
+    if (!effectiveTenantId) { setCustomers([]); return; }
+    customersApi.list({ limit: 500, tenant_id: effectiveTenantId, organisation_id: scope.organisationId ?? undefined })
+      .then((r) => {
+        const list = (r.data?.data || []) as Customer[];
+        setCustomers(list);
+        if (scope.customerId !== null && !list.some((c) => c.id === scope.customerId)) {
+          scope.setCustomerId(null);
+        }
+      })
+      .catch(() => setCustomers([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCustomerPicker, isTenantAdmin, scope.tenantId, scope.organisationId, user?.tenant_id]);
+
   if (!user) return null;
 
   function handleLogout() {
@@ -249,8 +272,10 @@ function AppLayoutInner() {
     (!KIOSK_TENANT || String(user.tenant_id) === String(KIOSK_TENANT));
 
   function openKiosk() {
-    // Public kiosk page; the flow picks tenant -> organisation -> facility.
-    window.open('/kiosk', '_blank');
+    // Public kiosk page. Pass the tenant so the kiosk skips the tenant step and
+    // starts at organisation (pinned tenant wins, else the admin's own tenant).
+    const tid = KIOSK_TENANT || user?.tenant_id;
+    window.open(tid ? `/kiosk?tenant=${tid}` : '/kiosk', '_blank');
   }
 
   const brandTitle =
@@ -443,6 +468,23 @@ function AppLayoutInner() {
                 </option>
                 {organisations.map((o) => (
                   <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+            )}
+            {showCustomerPicker && (
+              <select
+                aria-label="Customer"
+                title="Customer"
+                className="h-9 rounded-[9px] border border-line-2 bg-card px-2.5 text-[12.5px] font-medium text-inktext min-w-[160px] max-w-[220px] focus:outline-none focus:ring-2 focus:ring-indigo/30 focus:border-indigo disabled:opacity-50"
+                value={scope.customerId ?? ''}
+                onChange={(e) => scope.setCustomerId(e.target.value ? Number(e.target.value) : null)}
+                disabled={customers.length === 0}
+              >
+                <option value="">
+                  {customers.length === 0 ? 'No customers' : 'All customers'}
+                </option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             )}

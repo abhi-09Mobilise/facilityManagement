@@ -1,0 +1,22 @@
+$kind: http-request
+name: POST /v1/ongrid/gst — GST Verification
+description: |-
+  **Cost: 5 tokens per call.**
+
+
+
+  Live verification against the authoritative government source via onGrid.
+url: "{{baseUrl}}/v1/ongrid/gst"
+method: POST
+headers:
+  X-API-Key: "{{apiKey}}"
+  X-Environment: "{{environment}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "gstNumber": "22AAAAA0000A1Z5"
+    }
+settings: {}
+order: 2000

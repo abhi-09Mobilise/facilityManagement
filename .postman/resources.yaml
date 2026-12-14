@@ -1,0 +1,22 @@
+workspace:
+  id: 4a460d02-d07b-4844-9120-8b4e130b1a32
+
+localResources:
+  collections:
+    - ../docs/FacilityManagement_Mobile.postman_collection.json
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/AI Studio API Suite: 41532387-86fe5626-227d-45da-85c1-f8694f16ea64
+    ../postman/collections/New Collection: 41532387-610deab7-124d-451d-a2bc-331b027e3b38
+    ../postman/collections/New Collection Copy: 41532387-d80f4243-d81f-4657-9b4c-5001ad9911b1
+    ../postman/collections/New Collection-1: 41532387-7f73e8f1-9501-479f-a444-c7304f428933
+    ../postman/collections/Keenon Cloud Open Platform API v2.4.0: 41532387-4e61a5bb-2094-42e2-b7ca-dea0f7d2688a
+    ../postman/collections/Keenon: 41532387-ed393887-4742-41de-851b-6741da7fa282
+    ../postman/collections/FMS: 41532387-2d0741bc-e87c-479e-b7e0-36e4089cedc4
+    ../postman/collections/Vacay: 41532387-8ca85076-f0f3-4021-9ca1-340f5558c51a
+    ../postman/collections/Zoho Sign API: 41532387-fd115c67-fcc6-4c3d-b065-2d34f6933689
+    ../postman/collections/Leegality eSigning Gateway v3.0: 2304870b-c5ee-466b-91ab-2814521bb7c5
+    ../postman/collections/FMS SSO Integration: f2cfa805-e008-42ab-9beb-c65f6e9b6616

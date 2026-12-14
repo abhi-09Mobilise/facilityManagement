@@ -53,13 +53,13 @@ export default function BlockFormPage() {
     if (!organisationId) { setSites([]); return; }
     setSitesLoading(true);
     const params: Record<string, unknown> = { organisation_id: Number(organisationId), limit: 200 };
-    if (!editing && filter.customerId !== null) params.customer_id = filter.customerId;
+    if (!editing && scope.customerId !== null) params.customer_id = scope.customerId;
     sitesApi.list(params)
       .then((r) => setSites(r.data?.data || []))
       .catch(() => setSites([]))
       .finally(() => setSitesLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [organisationId, editing, filter.customerId]);
+  }, [organisationId, editing, scope.customerId]);
 
   useEffect(() => {
     if (editing) return;

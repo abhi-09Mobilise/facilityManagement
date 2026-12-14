@@ -1,0 +1,12 @@
+$kind: http-request
+description: "**Response `data`**: `batteryLevel` (int)."
+url: "{{base_url}}/api/open/custom/robot/battery/level?robotSn={{robotSn}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Required. Robot SN
+settings: {}
+order: 5000

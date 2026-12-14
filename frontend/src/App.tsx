@@ -144,6 +144,14 @@ export default function App() {
             {/* SSO landing (Embassy etc.): /sso/:app?token=<st_token> -> validate -> signed in */}
             <Route path="/sso/:app"        element={<SsoLandingPage />} />
 
+            {/* SSO landing (no auth): integrating apps redirect the browser to
+                /sso/<app>?token=… ; validates + signs the user in → /overview. */}
+            <Route path="/sso/:app"        element={<SsoLandingPage />} />
+
+            {/* SSO landing (no auth): integrating apps redirect the browser to
+                /sso/<app>?token=… ; validates + signs the user in → /overview. */}
+            <Route path="/sso/:app"        element={<SsoLandingPage />} />
+
             {/* M15 - QR arrival check-in (no auth, no AppLayout) */}
             <Route path="/checkin"                                  element={<CheckinPage />} />
 

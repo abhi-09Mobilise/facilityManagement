@@ -1,0 +1,29 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/requesttypes
+  method: POST
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: |-
+          {
+            "request_types": {
+              "request_type_name" : "New Request" ,
+              "request_type_description": "Request type to check"
+            }
+          }
+        description: Enter name and description of doc type in the keys accordingly.
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

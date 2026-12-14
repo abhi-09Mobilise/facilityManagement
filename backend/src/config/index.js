@@ -101,6 +101,36 @@ const config = {
     // Per-app registry. Routes: POST /api/sso/<slug> + GET /api/sso/<slug>/land.
     apps: buildSsoApps(),
   },
+  // Embassy SSO handshake landing (POST /api/sso/embassy + GET .../land).
+  // publicOrigin is the browser-facing FMS origin (SPA + API same origin behind
+  // nginx). In local dev set FMS_PUBLIC_ORIGIN=http://localhost:5173 and
+  // SSO_COOKIE_SECURE=false (Secure cookies won't set over plain http).
+  sso: {
+    publicOrigin: process.env.FMS_PUBLIC_ORIGIN || 'https://fmsdev.onmobilise.com',
+    postLoginPath: process.env.SSO_POST_LOGIN_PATH || '/overview', // default; overridable per app
+    stTtlSec:     parseInt(process.env.SSO_ST_TTL_SEC || '120', 10),
+    cookieName:   process.env.SSO_COOKIE_NAME || 'fm_session',
+    cookieSecure: String(process.env.SSO_COOKIE_SECURE || 'true').toLowerCase() !== 'false',
+    maxHandshakeAgeSec: parseInt(process.env.SSO_MAX_HANDSHAKE_AGE_SEC || '300', 10), // ≤ 5 min
+    clockToleranceSec: parseInt(process.env.SSO_CLOCK_TOLERANCE_SEC || '60', 10),     // ±60s skew
+    // Per-app registry. Routes: POST /api/sso/<slug> + GET /api/sso/<slug>/land.
+    apps: buildSsoApps(),
+  },
+  // Embassy SSO handshake landing (POST /api/sso/embassy + GET .../land).
+  // publicOrigin is the browser-facing FMS origin (SPA + API same origin behind
+  // nginx). In local dev set FMS_PUBLIC_ORIGIN=http://localhost:5173 and
+  // SSO_COOKIE_SECURE=false (Secure cookies won't set over plain http).
+  sso: {
+    publicOrigin: process.env.FMS_PUBLIC_ORIGIN || 'https://fmsdev.onmobilise.com',
+    postLoginPath: process.env.SSO_POST_LOGIN_PATH || '/overview', // default; overridable per app
+    stTtlSec:     parseInt(process.env.SSO_ST_TTL_SEC || '120', 10),
+    cookieName:   process.env.SSO_COOKIE_NAME || 'fm_session',
+    cookieSecure: String(process.env.SSO_COOKIE_SECURE || 'true').toLowerCase() !== 'false',
+    maxHandshakeAgeSec: parseInt(process.env.SSO_MAX_HANDSHAKE_AGE_SEC || '300', 10), // ≤ 5 min
+    clockToleranceSec: parseInt(process.env.SSO_CLOCK_TOLERANCE_SEC || '60', 10),     // ±60s skew
+    // Per-app registry. Routes: POST /api/sso/<slug> + GET /api/sso/<slug>/land.
+    apps: buildSsoApps(),
+  },
   uploads: {
     dir: process.env.UPLOAD_DIR || './uploads',
     maxBytes: (parseInt(process.env.MAX_UPLOAD_MB || '10', 10)) * 1024 * 1024,

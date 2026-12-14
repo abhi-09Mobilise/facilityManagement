@@ -1,0 +1,15 @@
+$kind: http-request
+description: Retrieves the completion certificate pdf content.
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id/completioncertificate"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Request_Id
+    value: ""
+    description: Request ID for which the completion certificate to be downloaded.
+settings: {}
+order: 9000

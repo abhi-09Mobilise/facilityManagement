@@ -1,0 +1,21 @@
+$kind: http-request
+description: |-
+  Supports C-series robots.
+
+  **Response `data.targetList[]`**: `id`, `targetId`, `name`, `type`, `floor`, `phone`, `mapMd5`, `elevatorId`, `positionX/Y/Z`, `orientationX/Y/Z/W`, `floorInfo`, `buildingInfo`.
+url: "{{base_url}}/api/open/custom/robot/map/position?sceneCode={{sceneCode}}&buildingInfo=&floorInfo=1"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: sceneCode
+    value: "{{sceneCode}}"
+    description: Required. Scene code
+  - key: buildingInfo
+    value: ""
+    description: Optional. Building information
+  - key: floorInfo
+    value: "1"
+    description: Required. Floor information
+settings: {}
+order: 2000

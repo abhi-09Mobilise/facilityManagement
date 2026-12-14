@@ -1,0 +1,28 @@
+$kind: http-request
+description: This will help you to update an existing document type.
+url: "{{SIGN_URL}}/api/v1/requesttypes/:RequestTypeId"
+method: PUT
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: RequestTypeId
+    value: ""
+    description: Request Type ID to which type to be updated.
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+          "request_types": {
+            "request_type_name" : "" ,
+            "request_type_description": ""
+          }
+        }
+      description: Enter updated name and description of doc type in the keys accordingly.
+settings: {}
+examples: ./.resources/Update document type.resources/examples
+order: 19000

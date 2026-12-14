@@ -1,0 +1,8 @@
+$kind: http-request
+url: http://localhost:5173/public/checkin
+method: GET
+body:
+  type: json
+  content: '{"code": "ZS9P6DUQ"}'
+settings: {}
+order: 1000

@@ -1,0 +1,18 @@
+$kind: http-request
+description: |-
+  **Response `data`**: `mainState`, `subState`, `robotSn`, plus
+  - `childState`: `lifting` (in elevator), `navigating`
+  - `globalState`: `faulting`, `locationSuc`, `lock`, `rosConnect`, `scheduling`, `scram` (emergency stop), `upgrading`
+  - `hardwareState`: `armrests` (0 not in place, 1 in place), `bilgeTankState` (-1 no hardware, 0 empty, 1 middle, 2 full), `cleanWaterTank` (-1 no hardware, 0 empty, 1 low, 2 medium, 3 full), `dustBag` (0 not in place, 1 in place), `rollingBrushPushRod` (0 lift, 1 put down).
+
+  See the folder description for the mainState / subState enumerations.
+url: "{{base_url}}/api/open/custom/clean/robot/status?robotSn={{robotSn}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Required. Robot SN
+settings: {}
+order: 3000

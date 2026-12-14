@@ -1,0 +1,9 @@
+$kind: http-request
+description: "Sanity check: any protected FMS endpoint accepts the FMS token as a Bearer header. A `200` here means SSO fully worked. Swap the path for whatever endpoint your integration needs."
+url: "{{base_url}}/api/facilities?limit=5"
+method: GET
+headers:
+  Authorization: Bearer {{fms_token}}
+queryParams:
+  limit: "5"
+order: 4000

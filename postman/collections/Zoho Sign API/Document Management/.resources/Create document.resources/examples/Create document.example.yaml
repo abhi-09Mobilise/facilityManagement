@@ -1,0 +1,48 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/requests
+  method: POST
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: |-
+          {
+              "requests" :{
+                  "request_name" : "annotations",
+                  "actions" : [
+                      {
+                          "action_type" : "SIGN",
+                          "recipient_email" : "abc@example.com",
+                          "recipient_name" : "Alex James",
+                          "signing_order" : 0,
+                          "verify_recipient": false,
+                          "verification_type": "",
+                          "verification_code": "",
+                          "private_notes" : "To be signed"
+                      }
+                  ],
+                  "expiration_days" : 10 ,
+                  "is_sequential" : true,
+                  "email_reminders" : true,
+                  "reminder_period" : 0
+              }
+          }
+        description: Enter values to keys appropriately.
+      - type: file
+        key: file
+        src: []
+        description: Upload file here.
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

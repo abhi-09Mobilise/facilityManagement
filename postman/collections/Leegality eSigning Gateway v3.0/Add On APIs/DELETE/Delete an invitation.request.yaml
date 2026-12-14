@@ -1,0 +1,14 @@
+$kind: http-request
+url: https://sandbox.leegality.com/api/v3.0/sign/request/invitation?signUrl
+method: DELETE
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+queryParams:
+  - key: signUrl
+    value: null
+    description: Sign URL of the invitation that has to be deleted.
+auth:
+  type: noauth
+order: 1000

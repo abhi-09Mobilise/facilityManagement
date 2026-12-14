@@ -1,0 +1,19 @@
+$kind: http-request
+description: This will help you to fetch the list of documents in your account.
+url: "{{SIGN_URL}}/api/v1/requests?data=%7B%22page_context%22%3A%7B%22row_count%22%3A100%2C%22start_index%22%3A1%2C%22search_columns%22%3A%7B%22recipient_email%22%3A%22abc%40example.com%22%7D%2C%22sort_column%22%3A%22created_time%22%2C%22sort_order%22%3A%22DESC%22%7D%7D"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+queryParams:
+  - key: data
+    value: "%7B%22page_context%22%3A%7B%22row_count%22%3A100%2C%22start_index%22%3A1%2C%22search_columns%22%3A%7B%22recipient_email%22%3A%22abc%40example.com%22%7D%2C%22sort_column%22%3A%22created_time%22%2C%22sort_order%22%3A%22DESC%22%7D%7D"
+    description: |-
+      {"page_context":{"row_count":100,"start_index":1,"search_columns":{"recipient_email":"abc@example.com"},"sort_column":"created_time","sort_order":"DESC"}}
+
+      Sorting column criteria can either be request_name, folder_name, owner_first_name, recipient_email or created_time
+settings: {}
+examples: ./.resources/Get documents list.resources/examples
+order: 6000

@@ -4,7 +4,7 @@ const express = require('express');
 const router = express.Router();
 
 router.use('/auth', require('../modules/auth/auth.routes'));
-
+// SSO — per-app (POST /api/sso/:app handshake + GET /api/sso/:app/land landing)
 // SSO — per-app (POST /api/sso/:app handshake + GET /api/sso/:app/land landing)
 router.use('/sso', require('../modules/auth/sso.routes'));
 

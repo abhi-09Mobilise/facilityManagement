@@ -1,0 +1,100 @@
+$kind: http-request
+description: |-
+  Multi-point delivery call. Requires the robot APP to be on a fixed version or higher.
+
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | uuid | String | yes | Point unique identifier |
+  | pointId | String | yes | Point Id |
+  | storeId | String | yes | Store Id |
+  | sceneCode | String | yes | Scene Id |
+  | robotType | String | no | `food` (default) or `hotel` |
+  | robotId | String | yes | Robot SN |
+  | caseType | String | no | Business type of the point in a hybrid resource package |
+  | taskRequest | json | yes | Multi-task info |
+  | taskRequest.type | String | yes | fixed `normalCallTask` |
+  | taskRequest.dishDetectionSwitch | Boolean | no | plate detection, default false |
+  | taskRequest.extendedInfo | String | no | 3rd-party order info |
+  | taskRequest.points[] | object[] | yes | Multi-point delivery data |
+  | points[].uuid / pointId / pointName | String | yes | |
+  | points[].menus[] | object[] | yes | Plate-layer / item mapping |
+  | menus[].sourceMenuId | String | no | 3rd-party item id |
+  | menus[].name / pictureUrl | String | no | |
+  | menus[].quantity | Integer | no | |
+  | menus[].price | Double | no | |
+  | menus[].layer | Integer | yes | Tray level, starting at 0 |
+
+  **Error codes**: 610403 insufficient privileges, 610401 token invalid, 610601 parameter exception, 614920 no robot available, 610609 calls too frequent.
+url: "{{base_url}}/api/open/scene/v4/robot/call/task"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "uuid": "{{pointUuid}}",
+      "pointId": "1",
+      "storeId": "{{storeId}}",
+      "sceneCode": "{{sceneCode}}",
+      "robotType": "food",
+      "robotId": "{{robotId}}",
+      "taskRequest": {
+        "type": "normalCallTask",
+        "dishDetectionSwitch": false,
+        "extendedInfo": "",
+        "points": [
+          {
+            "uuid": "1",
+            "pointId": "1",
+            "pointName": "8",
+            "menus": [
+              {
+                "sourceMenuId": "11111",
+                "name": "",
+                "pictureUrl": "http:xxxx",
+                "quantity": 1,
+                "price": 12.3,
+                "layer": 0
+              },
+              {
+                "sourceMenuId": "11111",
+                "name": "",
+                "pictureUrl": "http:xxxx",
+                "quantity": 1,
+                "price": 12.3,
+                "layer": 1
+              }
+            ]
+          },
+          {
+            "uuid": "2",
+            "pointId": "2",
+            "pointName": "2",
+            "menus": [
+              {
+                "sourceMenuId": "11111",
+                "name": "",
+                "pictureUrl": "http:xxxx",
+                "quantity": 1,
+                "price": 12.3,
+                "layer": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      if (j.code === 610000 && j.data && j.data.taskNo) {
+          pm.collectionVariables.set('taskNo', j.data.taskNo);
+      }
+    language: text/javascript
+settings: {}
+order: 5000

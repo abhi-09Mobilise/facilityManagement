@@ -16,7 +16,6 @@ const { ok } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull } = require('../../utils/tenantScope');
 const config = require('../../config');
-const pantryBridge = require('../../utils/pantryBridge');
 
 function emptyPayload() {
   return {
@@ -510,23 +509,15 @@ exports.pantryOrders = asyncHandler(async function (req, res) {
     scopeParams.push(req.user.tenant_id);
   }
 
-  // Embassy bridge opt-in. If this tenant is in the EMBASSY_TENANT_MAP,
-  // proxy the whole pantry aggregation to the external bridge instead of
-  // querying FM's own tables. The bridge returns the exact FM shape so no
-  // widget-side change is needed.
+  // Embassy pantry opt-in. If this tenant is in EMBASSY_TENANT_MAP, the pantry
+  // numbers come from Embassy — but via the FM tables the bridge worker syncs
+  // nightly (embassy_pantry_daily / _item_daily, migration 055), NOT a live
+  // call. Non-mapped tenants fall through to FM's own booking-pantry data below.
   const pcId = config.bridge.tenantMap.get(effectiveTenantId);
-  if (pcId && config.bridge.pantryUrl && config.bridge.pantrySecret) {
+  if (pcId) {
     const to = parseIsoDate(req.query.to) || todayIso();
     const from = parseIsoDate(req.query.from) || isoDaysAgo(to, 30);
-    try {
-      const bridged = await pantryBridge.fetchAggregated({ pcId, from, to });
-      if (bridged) return ok(res, bridged);
-      // null → bridge call failed; fall through to local DB so the widget
-      // still renders something instead of 500ing.
-      console.warn('[pantryOrders] bridge returned null for tenant=' + effectiveTenantId + ', pc_id=' + pcId + ' — falling back to local DB');
-    } catch (err) {
-      console.warn('[pantryOrders] bridge threw for tenant=' + effectiveTenantId + ':', err && err.message, '— falling back to local DB');
-    }
+    return ok(res, await readEmbassyPantry(effectiveTenantId, pcId, from, to));
   }
 
   const siteId = intOrNull(req.query.site_id);
@@ -603,6 +594,46 @@ exports.pantryOrders = asyncHandler(async function (req, res) {
     as_of: new Date().toISOString(),
   });
 });
+
+// Reconstruct the pantry widget payload from the Embassy aggregates the bridge
+// worker synced into FM (migration 055). Pure DB read — no live Embassy call.
+// Returns the exact shape as the FM-booking path + the bridge used to.
+async function readEmbassyPantry(tenantId, pcId, from, to) {
+  const sumRows = await query(
+    'SELECT COALESCE(SUM(created),0) AS created, COALESCE(SUM(delivered),0) AS delivered, ' +
+    '       COALESCE(SUM(in_progress),0) AS in_progress, ' +
+    '       COALESCE(SUM(delivery_sum_sec),0) AS sum_sec, COALESCE(SUM(delivered_timed),0) AS timed ' +
+    '  FROM `embassy_pantry_daily` ' +
+    ' WHERE tenant_id = ? AND pc_id = ? AND `day` >= ? AND `day` <= ?',
+    [tenantId, pcId, from, to]
+  );
+  const s = sumRows[0] || {};
+  const timed = Number(s.timed || 0);
+
+  const dailyRows = await query(
+    'SELECT `day`, created AS orders FROM `embassy_pantry_daily` ' +
+    ' WHERE tenant_id = ? AND pc_id = ? AND `day` >= ? AND `day` <= ? ORDER BY `day`',
+    [tenantId, pcId, from, to]
+  );
+  const topRows = await query(
+    'SELECT item_name AS name, SUM(orders) AS orders FROM `embassy_pantry_item_daily` ' +
+    ' WHERE tenant_id = ? AND pc_id = ? AND `day` >= ? AND `day` <= ? ' +
+    ' GROUP BY item_name ORDER BY orders DESC LIMIT 4',
+    [tenantId, pcId, from, to]
+  );
+
+  return {
+    created: Number(s.created || 0),
+    delivered: Number(s.delivered || 0),
+    inProgress: Number(s.in_progress || 0),
+    avgDeliveryMin: timed > 0 ? Math.round(Number(s.sum_sec || 0) / timed / 60) : null,
+    daily: dailyRows.map(function (r) { return { day: formatDayLabel(r.day), orders: Number(r.orders) }; }),
+    topItems: topRows.map(function (r) { return { name: String(r.name), orders: Number(r.orders), color: '#f97316' }; }),
+    window: { from, to },
+    as_of: new Date().toISOString(),
+    source: 'embassy_sync',
+  };
+}
 
 function emptyPantryOrders() {
   return {

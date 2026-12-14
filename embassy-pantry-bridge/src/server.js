@@ -107,6 +107,48 @@ app.get('/pantry/aggregated', async function (req, res) {
   }
 });
 
+// --- Pantry -> FM sync (manual trigger for the daily aggregate sync) ---
+// POST /pantry/sync?pc_id=<embassy pc_id>&tenant_id=<fm tenant>[&days=90][&dry_run=1]
+// WRITES to the FM DB (embassy_pantry_daily + _item_daily). The daily schedule
+// below calls the same runPantrySync().
+app.post('/pantry/sync', async function (req, res) {
+  const pcId = parseInt(req.query.pc_id, 10);
+  const tenantId = parseInt(req.query.tenant_id, 10);
+  const days = parseInt(req.query.days, 10) || 90;
+  const dryRun = req.query.dry_run === '1' || req.query.dry_run === 'true';
+  if (!Number.isFinite(pcId) || pcId <= 0 || !Number.isFinite(tenantId) || tenantId <= 0) {
+    return res.status(400).json({ status: false, msg: 'pc_id and tenant_id are required' });
+  }
+  try {
+    const data = await syncPantry.runPantrySync({ pcId, tenantId, days, dryRun });
+    return res.json({ status: true, data });
+  } catch (err) {
+    console.error('[bridge] pantry sync failed:', err && err.message);
+    return res.status(502).json({ status: false, msg: 'Embassy pantry sync failed', detail: err && err.message });
+  }
+});
+
+// --- Pantry -> FM sync (manual trigger for the daily aggregate sync) ---
+// POST /pantry/sync?pc_id=<embassy pc_id>&tenant_id=<fm tenant>[&days=90][&dry_run=1]
+// WRITES to the FM DB (embassy_pantry_daily + _item_daily). The daily schedule
+// below calls the same runPantrySync().
+app.post('/pantry/sync', async function (req, res) {
+  const pcId = parseInt(req.query.pc_id, 10);
+  const tenantId = parseInt(req.query.tenant_id, 10);
+  const days = parseInt(req.query.days, 10) || 90;
+  const dryRun = req.query.dry_run === '1' || req.query.dry_run === 'true';
+  if (!Number.isFinite(pcId) || pcId <= 0 || !Number.isFinite(tenantId) || tenantId <= 0) {
+    return res.status(400).json({ status: false, msg: 'pc_id and tenant_id are required' });
+  }
+  try {
+    const data = await syncPantry.runPantrySync({ pcId, tenantId, days, dryRun });
+    return res.json({ status: true, data });
+  } catch (err) {
+    console.error('[bridge] pantry sync failed:', err && err.message);
+    return res.status(502).json({ status: false, msg: 'Embassy pantry sync failed', detail: err && err.message });
+  }
+});
+
 // --- Org-hierarchy read (masters import) ---
 // GET /org/hierarchy?org_id=<embassy org id, e.g. 13>
 // Returns organisations (pl) + pc→pl map + sites (block) + buildings + floors,
@@ -275,11 +317,16 @@ function scheduleDailyFmSync() {
     return;
   }
   fmDb.verifyConnection();
-  const [hh, mm] = String(process.env.EMBASSY_SYNC_AT || '02:30').split(':');
+  const [hh, mm] = String(process.env.EMBASSY_SYNC_AT || '11:51').split(':');
+  const [hh, mm] = String(process.env.EMBASSY_SYNC_AT || '11:51').split(':');
   const hour = Math.min(23, Math.max(0, parseInt(hh, 10) || 2));
   const minute = Math.min(59, Math.max(0, parseInt(mm, 10) || 30));
   const orgId = Number(process.env.EMBASSY_ORG_ID || 13);
   const tenantId = Number(process.env.FM_TENANT_ID || 10);
+  const pantryPcId = Number(process.env.EMBASSY_PANTRY_PC_ID || 0);
+  const pantryDays = Number(process.env.EMBASSY_PANTRY_SYNC_DAYS || 90);
+  const pantryPcId = Number(process.env.EMBASSY_PANTRY_PC_ID || 0);
+  const pantryDays = Number(process.env.EMBASSY_PANTRY_SYNC_DAYS || 90);
 
   function msUntil(h, m) {
     const now = new Date();

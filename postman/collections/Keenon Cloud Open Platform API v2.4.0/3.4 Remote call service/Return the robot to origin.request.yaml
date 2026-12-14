@@ -1,0 +1,22 @@
+$kind: http-request
+description: |-
+  Sends the robot back to its origin point.
+
+  **Compatibility**: T series, food delivery >= v1.8.0.
+
+  Parameters are passed as query params per the doc.
+
+  **Response `data`**: `waitQueuing`, `taskNo`.
+url: "{{base_url}}/api/open/scene/v2/robot/call/back/task?storeId={{storeId}}&robotId={{robotId}}"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store Id
+  - key: robotId
+    value: "{{robotId}}"
+    description: Optional. Robot unique ID
+settings: {}
+order: 6000

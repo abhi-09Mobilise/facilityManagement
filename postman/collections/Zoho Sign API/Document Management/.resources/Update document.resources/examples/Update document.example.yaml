@@ -1,0 +1,79 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/requests/:Request_Id
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  pathVariables:
+    Request_Id: ""
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: "{
+
+          \t\"requests\":
+
+          \t{
+
+          \t\t\t\"request_name\":\"buildsteps\",
+
+          \t\t\t\"actions\":[
+
+          \t\t\t{
+
+          \t\t\t\t\"recipient_name\":\"Alex James\",
+
+          \t\t\t\t\"recipient_email\":\"abc@example.com\",
+
+          \t\t\t\t\"action_type\":\"SIGN\",
+
+          \t\t\t\t\"action_id\":\"238568888765470\",
+
+          \t\t\t\t\"private_notes\":\"Sign the doc\",
+
+          \t\t\t\t\"signing_order\":0,
+
+          \t\t\t\t\"is_bulk\":false,
+
+          \t\t\t\t
+
+          \t\t\t\t\"verify_recipient\":false
+
+          \t\t\t}
+
+          \t\t\t],
+
+          \t\t\t\"notes\":\"Sign this doc\",
+
+          \t\t\t\"expiration_days\":10,
+
+          \t\t\t\"is_sequential\":true,
+
+          \t\t\t\"description\":\"\",
+
+          \t\t\t\"email_reminders\":true,
+
+          \t\t\t\"reminder_period\":4,
+
+          \t\t\t\"validity\":-1,
+
+          \t\t\t}
+
+          \t\t\t}
+
+          \t\t\t
+
+          \t\t"
+        description: Enter document values in appropriate key
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000
