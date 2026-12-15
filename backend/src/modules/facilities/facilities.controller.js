@@ -13,6 +13,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull, assertOwnership } = require('../../utils/tenantScope');
 const { scopeOrgWhere } = require('../../utils/orgScope');
+const { scopeCustomerWhere, assertSiteCustomer } = require('../../utils/customerScope');
 // M1 (stable desk ids): single owner of chair-id parsing/validation rules.
 const deskLayout = require('../../utils/deskLayout');
 
@@ -35,6 +36,7 @@ async function futureBookedDeskIds(facilityId) {
   return [...out];
 }
 
+// Roles that manage masters; everyone else is a booker.
 const VALID_TYPES = ['meeting_room','gym','conference_room','desk','swimming_pool','other'];
 
 // Helper: load the chain rows for a facility, joined to the approver user
@@ -69,6 +71,10 @@ exports.list = asyncHandler(async function (req, res) {
   const where = ['f.trash = 0'];
   const params = [];
 
+  // 061: rooms whose bookings live in Embassy (booking_owner = 'embassy') are
+  // listed for everyone (the UI greys them out); bookings.controller refuses
+  // to book them.
+
   if (req.user.role === 'super_admin') {
     const tid = intOrNull(req.query.tenant_id);
     if (tid !== null) { where.push('f.tenant_id = ?'); params.push(tid); }
@@ -85,6 +91,12 @@ exports.list = asyncHandler(async function (req, res) {
   if (orgScope.sql) {
     where.push(orgScope.sql.replace(/^\s*AND\s+/, ''));
     params.push(...orgScope.params);
+  }
+  // 060: customer scoping, also via the parent site.
+  const custScope = scopeCustomerWhere(req, 's.customer_id');
+  if (custScope.sql) {
+    where.push(custScope.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScope.params);
   }
 
   if (req.query.type) { where.push('f.type = ?'); params.push(req.query.type); }
@@ -108,7 +120,7 @@ exports.list = asyncHandler(async function (req, res) {
     '       f.pre_end_notify_minutes, f.grace_period_minutes, ' +
     '       f.description, f.terms_and_conditions, f.image_url, f.layout_json, f.requires_approval, f.shared_booking, ' +
     '       f.facility_approver_user_id, f.public_listed, ' +
-    '       f.status, f.created_at, ' +
+    '       f.status, f.created_at, f.source_system, f.source_ref, f.booking_owner, ' +
     '       t.name AS tenant_name, s.name AS site_name, fl.name AS floor_name, ' +
     '       o.name AS organisation_name ' +
     '  FROM `facilities` f ' +
@@ -208,6 +220,8 @@ exports.create = asyncHandler(async function (req, res) {
       return fail(res, 'Forbidden: site belongs to a different organisation', 403);
     }
   }
+  const cs = await assertSiteCustomer(req, site.row.id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
 
   let floorId = intOrNull(b.floor_id);
   if (floorId !== null) {
@@ -331,8 +345,21 @@ exports.update = asyncHandler(async function (req, res) {
       return fail(res, 'Forbidden', 403);
     }
   }
+  const csu = await assertSiteCustomer(req, r.row.site_id);
+  if (!csu.ok) return fail(res, csu.msg, csu.status);
 
   const b = req.body || {};
+  // 061: site and floor of an Embassy-synced facility follow Embassy (the sync
+  // would undo a local change), so refuse that up front. Everything else —
+  // name, type, capacity, photo, layout, rules, status — stays editable here.
+  if (r.row.source_system) {
+    const sent = (k) => b[k] !== undefined && b[k] !== null && b[k] !== '';
+    const wantsFloor = sent('floor_id') && intOrNull(b.floor_id) !== r.row.floor_id;
+    const wantsSite  = sent('site_id')  && intOrNull(b.site_id)  !== r.row.site_id;
+    if (wantsFloor || wantsSite) {
+      return fail(res, 'This facility is synced from Embassy: its site and floor are managed there and cannot be changed here.', 422);
+    }
+  }
   if (b.type && !VALID_TYPES.includes(b.type)) {
     return fail(res, 'type must be one of: ' + VALID_TYPES.join(', '), 422);
   }
@@ -507,6 +534,12 @@ exports.remove = asyncHandler(async function (req, res) {
   if (id === null) return fail(res, 'Invalid id', 400);
   const r = await assertOwnership(req, 'facilities', id);
   if (!r.ok) return fail(res, r.msg, r.status);
+  // 061: a synced row would just come back on the next sync. Remove the
+  // location in Embassy instead (it is retired here automatically), or set
+  // the facility inactive.
+  if (r.row.source_system) {
+    return fail(res, 'This facility is synced from Embassy and cannot be deleted here. Remove the location in Embassy, or set the facility inactive.', 409);
+  }
   await execute('UPDATE `facilities` SET trash = 1 WHERE id = ?', [id]);
   return ok(res, null, 'Facility deleted');
 });

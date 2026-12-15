@@ -1,0 +1,36 @@
+$kind: http-request
+name: Download document, audit trail, supporting files or attached files
+url: https://sandbox.leegality.com/api/v3.3/document/fetchDocument?documentId=VMVUL1O&documentDownloadType=SUPPORTING_DOCUMENT
+method: GET
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+queryParams:
+  - key: documentId
+    value: VMVUL1O
+    description: The documentID associated with the document you want to fetch. The documentID is shared in response to the API call made to create an eSign request. The documentID can also be retrieved from the Leegality dashboard.
+  - key: documentDownloadType
+    value: SUPPORTING_DOCUMENT
+    description: Possible values- DOCUMENT, AUDIT_TRAIL, ATTACHMENT, SUPPORTING_DOCUMENT.
+  - key: supportDocumentUrl
+    value: ""
+    disabled: true
+    description: |-
+      URL of Invitee whose supporting documents is to be fetched.
+
+      Pass the invitation URL of the Invitee whose supporting documents you want to receive. The invitation URL is received in response to the API call made to create an eSign request. This parameter is relevant only if the documentDownloadType is SUPPORTING_DOCUMENT.
+
+      Note- Only if the documentDownloadType = SUPPORTING_DOCUMENT - if not the value passed will be ignored.
+  - key: index
+    value: "0"
+    disabled: true
+    description: |-
+      Will be a numeric value indicating which attachment is to be fetched.
+
+      Pass the index number of the Supporting Document or Attachment you want to receive. The index starts from 0 with an increment of 1. For example, if you want to receive the 1st supporting document uploaded by an invitee, pass the index value as 0, and if you want to receive the 2nd supporting document uploaded by an invitee, pass the index value as 1, and so on and so forth. This is relevant only if the documentDownloadType is SUPPORTING_DOCUMENT or ATTACHMENT.
+
+      Note- Only if Document the documentDownloadType = SUPPORTING_DOCUMENT or ATTACHMENT - if not the value passed will be ignored.
+auth:
+  type: noauth
+order: 1000

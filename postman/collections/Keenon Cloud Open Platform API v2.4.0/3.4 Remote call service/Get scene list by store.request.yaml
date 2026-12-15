@@ -1,0 +1,24 @@
+$kind: http-request
+description: |-
+  **Compatibility**: T series food delivery >= v1.8.0, W series hotel >= v1.6.0.
+
+  **Response `data.list[]`**: `sceneCode`, `sceneName`.
+url: "{{base_url}}/api/open/scene/v1/info/list?storeId={{storeId}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store Id
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      const l = j.data && (j.data.list || j.data);
+      if (j.code === 610000 && l && l.length) {
+          pm.collectionVariables.set('sceneCode', l[0].sceneCode);
+      }
+    language: text/javascript
+settings: {}
+order: 1000

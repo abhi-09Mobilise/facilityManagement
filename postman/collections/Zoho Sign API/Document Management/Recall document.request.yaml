@@ -1,0 +1,15 @@
+$kind: http-request
+description: Recalling a document cancels the signing process. Once you recall a document, recipients can no longer view or sign it. You can recall a document if you send an incorrect document, or if you send it to an incorrect email address.
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id/recall"
+method: POST
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Request_Id
+    value: ""
+    description: Request ID of the document which to be recalled.
+settings: {}
+order: 11000

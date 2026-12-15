@@ -29,8 +29,8 @@ const ALLOWED_VALUES = ['yes', 'team', 'no'];
 //     (global default/override) — "you can only delegate what you were given"
 const ORDER = { no: 0, team: 1, yes: 2 };
 const EDITABLE_BY = {
-  super_admin: ['tenant_admin', 'org_admin', 'approver', 'employee'],
-  tenant_admin: ['org_admin', 'approver', 'employee'],
+  super_admin: ['tenant_admin', 'org_admin', 'customer_admin', 'approver', 'employee'],
+  tenant_admin: ['org_admin', 'customer_admin', 'approver', 'employee'],
 };
 
 function editScope(req) {

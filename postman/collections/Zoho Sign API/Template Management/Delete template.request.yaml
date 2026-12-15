@@ -1,0 +1,15 @@
+$kind: http-request
+description: Deleting a template moves it to trash.
+url: "{{SIGN_URL}}/api/v1/templates/:Template_ID/delete"
+method: PUT
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Template_ID
+    value: ""
+    description: Template_Id of the template to be deleted.
+settings: {}
+order: 6000

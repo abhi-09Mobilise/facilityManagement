@@ -26,6 +26,7 @@ import {
   Sparkles, UsersRound, UtensilsCrossed, CalendarCheck, FolderCheck, BookOpen,
   X, LayoutDashboard, FolderTree, ChevronDown, ChevronRight, Coffee, Network,
   Warehouse, RefreshCw, Boxes, Activity, ShieldCheck, Sun, Moon, MonitorSmartphone,
+  Briefcase, LayoutGrid, MessageSquareText,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RefreshProvider, useRefresh } from '@/context/RefreshContext';
@@ -38,7 +39,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { Organisation, Role, Tenant } from '@/types';
+import type { Customer, Organisation, Role, Tenant } from '@/types';
 
 interface NavItem {
   to: string;
@@ -68,6 +69,12 @@ const ANALYTICS: NavItem = {
   roles: ['super_admin', 'tenant_admin'],
 };
 
+// Feedback inbox — the browseable list of individual facility ratings.
+const FEEDBACK: NavItem = {
+  to: '/admin/feedback', label: 'Feedback', icon: <MessageSquareText className="h-4 w-4" />,
+  roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'],
+};
+
 const PLATFORM: NavItem[] = [
   { to: '/admin/tenants', label: 'Tenants', icon: <Building2 className="h-4 w-4" />, roles: ['super_admin'] },
 ];
@@ -77,15 +84,17 @@ const MASTERS: NavItem[] = [
   // (tabs + cascade filter). Legacy /admin/<segment> URLs are still routed
   // for deep-link compatibility but the sidebar now points at the shell.
   { to: '/admin/masters/organisations', label: 'Organisations', icon: <Network className="h-4 w-4" />,        roles: ['super_admin', 'tenant_admin'] },
-  { to: '/admin/masters/sites',         label: 'Sites',         icon: <Building className="h-4 w-4" />,       roles: ['super_admin', 'tenant_admin', 'org_admin'] },
-  { to: '/admin/masters/buildings',     label: 'Buildings',     icon: <Warehouse className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'org_admin'] },
-  { to: '/admin/masters/floors',        label: 'Floors',        icon: <Layers className="h-4 w-4" />,         roles: ['super_admin', 'tenant_admin', 'org_admin'] },
-  { to: '/admin/masters/facilities',    label: 'Facilities',    icon: <Sparkles className="h-4 w-4" />,       roles: ['super_admin', 'tenant_admin', 'org_admin'] },
-  { to: '/admin/floor-3d',              label: '3D Studio',     icon: <Boxes className="h-4 w-4" />,          roles: ['super_admin', 'tenant_admin', 'org_admin'] },
+  { to: '/admin/masters/customers',     label: 'Customers',     icon: <Briefcase className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] }, // 060
+  { to: '/admin/masters/sites',         label: 'Sites',         icon: <Building className="h-4 w-4" />,       roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
+  { to: '/admin/masters/blocks',        label: 'Blocks',        icon: <LayoutGrid className="h-4 w-4" />,     roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] }, // 060
+  { to: '/admin/masters/buildings',     label: 'Buildings',     icon: <Warehouse className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
+  { to: '/admin/masters/floors',        label: 'Floors',        icon: <Layers className="h-4 w-4" />,         roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
+  { to: '/admin/masters/facilities',    label: 'Facilities',    icon: <Sparkles className="h-4 w-4" />,       roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
+  { to: '/admin/floor-3d',              label: '3D Studio',     icon: <Boxes className="h-4 w-4" />,          roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
   // Departments / Users / Meal times / Pantries are NOT part of the tabbed
   // shell — they still open on their own pages.
-  { to: '/admin/departments',           label: 'Departments',   icon: <UsersRound className="h-4 w-4" />,     roles: ['super_admin', 'tenant_admin', 'org_admin'] },
-  { to: '/admin/users',                 label: 'Employees',     icon: <Users className="h-4 w-4" />,          roles: ['super_admin', 'tenant_admin', 'org_admin'] },
+  { to: '/admin/departments',           label: 'Departments',   icon: <UsersRound className="h-4 w-4" />,     roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
+  { to: '/admin/users',                 label: 'Employees',     icon: <Users className="h-4 w-4" />,          roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'] },
   { to: '/admin/meal-times',            label: 'Meal times',    icon: <UtensilsCrossed className="h-4 w-4" />, roles: ['super_admin', 'tenant_admin'] },
   { to: '/admin/pantries',              label: 'Pantries',      icon: <Coffee className="h-4 w-4" />,         roles: ['super_admin', 'tenant_admin'] }, // F06
   // Configurable RBAC — the prototype's Roles & access matrix, editable.
@@ -93,18 +102,20 @@ const MASTERS: NavItem[] = [
 ];
 
 const BOOKING: NavItem[] = [
-  { to: '/facility',     label: 'Book a facility', icon: <CalendarCheck className="h-4 w-4" />, roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin'] },
-  { to: '/my-bookings',  label: 'My bookings',     icon: <BookOpen className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin'] },
+  { to: '/facility',     label: 'Book a facility', icon: <CalendarCheck className="h-4 w-4" />, roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin', 'customer_admin'] },
+  { to: '/my-bookings',  label: 'My bookings',     icon: <BookOpen className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin', 'customer_admin'] },
+  { to: '/pantry',       label: 'Pantry',          icon: <Coffee className="h-4 w-4" />,        roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin', 'customer_admin'] },
   // Approvals is only useful to people who can actually approve - employees
   // never have anything in here. super_admin + tenant_admin keep access for
   // cross-cutting / override scenarios.
-  { to: '/approvals',    label: 'Approvals',       icon: <FolderCheck className="h-4 w-4" />,   roles: ['super_admin', 'tenant_admin', 'approver', 'org_admin'] },
+  { to: '/approvals',    label: 'Approvals',       icon: <FolderCheck className="h-4 w-4" />,   roles: ['super_admin', 'tenant_admin', 'approver', 'org_admin', 'customer_admin'] },
 ];
 
 const ROLE_LABEL: Record<Role, string> = {
   super_admin:  'Super admin',
   tenant_admin: 'Tenant admin',
   org_admin:    'Org admin',
+  customer_admin: 'Customer admin',
   approver:     'Approver',
   employee:     'Employee',
 };
@@ -118,6 +129,7 @@ const ROLE_CHIP_CLASS: Record<Role, string> = {
   super_admin:  'bg-violet-soft text-[#5B27B8] dark:text-violet-200',
   tenant_admin: 'bg-teal-soft text-teal-ink',
   org_admin:    'bg-indigo-soft text-indigo-ink',
+  customer_admin: 'bg-indigo-soft text-indigo-ink',
   approver:     'bg-amber-soft text-amber-ink',
   employee:     'bg-[#EDF0F5] text-mutedx dark:bg-slate-700 dark:text-slate-300',
 };
@@ -127,6 +139,7 @@ const ROLE_AVATAR_BG: Record<Role, string> = {
   super_admin:  '#7A3BE8',
   tenant_admin: '#0E8C7F',
   org_admin:    '#3657E8',
+  customer_admin: '#3657E8',
   approver:     '#D98A0B',
   employee:     '#3657E8',
 };
@@ -138,6 +151,7 @@ const SIDEBAR_W = 248;
 import BackButton from '@/components/BackButton';
 import { tenantsApi } from '@/api/tenants.api';
 import { organisationsApi } from '@/api/organisations.api';
+import { customersApi } from '@/api/customers.api';
 
 export default function AppLayout() {
   return (
@@ -169,13 +183,15 @@ function AppLayoutInner() {
   // this component just owns the dropdown option lists.
   const isSuper       = user?.role === 'super_admin';
   const isTenantAdmin = user?.role === 'tenant_admin';
-  const showTenantPicker = !!isSuper;
-  const showOrgPicker    = !!(isSuper || isTenantAdmin);
+  const showTenantPicker   = !!isSuper;
+  const showOrgPicker      = !!(isSuper || isTenantAdmin);
+  const showCustomerPicker = !!(isSuper || isTenantAdmin);
 
   const scope = useTenantScope();
 
   const [tenants, setTenants]    = useState<Tenant[]>([]);
   const [organisations, setOrgs] = useState<Organisation[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
 
   // Load the tenant list once for super_admin. tenant_admin never needs it
   // (their tenant is on the JWT).
@@ -215,10 +231,36 @@ function AppLayoutInner() {
         if (list.length > 0 && scope.organisationId === null) {
           scope.setOrganisationId(list[0].id);
         }
+        // A remembered organisation that no longer exists (retired / trashed,
+        // e.g. after the 060 Embassy conversion) would silently filter every
+        // list to nothing — fall back to the first live one.
+        if (list.length > 0 && scope.organisationId !== null && !list.some((o) => o.id === scope.organisationId)) {
+          scope.setOrganisationId(list[0].id);
+        }
       })
       .catch(() => setOrgs([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showOrgPicker, isTenantAdmin, scope.tenantId, user?.tenant_id]);
+
+  // Load customers whenever the effective tenant or org changes. Unlike the org
+  // picker this does NOT auto-pick — "All customers" (null) is a valid scope, so
+  // the customer filter stays optional. A remembered customer that no longer
+  // belongs to the current tenant/org is dropped back to "All".
+  useEffect(() => {
+    if (!showCustomerPicker) return;
+    const effectiveTenantId = isTenantAdmin ? user?.tenant_id : scope.tenantId;
+    if (!effectiveTenantId) { setCustomers([]); return; }
+    customersApi.list({ limit: 500, tenant_id: effectiveTenantId, organisation_id: scope.organisationId ?? undefined })
+      .then((r) => {
+        const list = (r.data?.data || []) as Customer[];
+        setCustomers(list);
+        if (scope.customerId !== null && !list.some((c) => c.id === scope.customerId)) {
+          scope.setCustomerId(null);
+        }
+      })
+      .catch(() => setCustomers([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCustomerPicker, isTenantAdmin, scope.tenantId, scope.organisationId, user?.tenant_id]);
 
   if (!user) return null;
 
@@ -232,12 +274,14 @@ function AppLayoutInner() {
   // admins see it. Unset → shown to all admins.
   const KIOSK_TENANT = import.meta.env.VITE_KIOSK_TENANT_ID;
   const canOpenKiosk =
-    ['super_admin', 'tenant_admin', 'org_admin'].includes(user.role) &&
+    ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'].includes(user.role) &&
     (!KIOSK_TENANT || String(user.tenant_id) === String(KIOSK_TENANT));
 
   function openKiosk() {
-    // Public kiosk page; the flow picks tenant -> organisation -> facility.
-    window.open('/kiosk', '_blank');
+    // Public kiosk page. Pass the tenant so the kiosk skips the tenant step and
+    // starts at organisation (pinned tenant wins, else the admin's own tenant).
+    const tid = KIOSK_TENANT || user?.tenant_id;
+    window.open(tid ? `/kiosk?tenant=${tid}` : '/kiosk', '_blank');
   }
 
   const brandTitle =
@@ -246,13 +290,17 @@ function AppLayoutInner() {
   // Filter each NAV slot by role.
   const dashItem  = DASHBOARD.roles.includes(user.role) ? DASHBOARD : null;
   const analyticsItem = ANALYTICS.roles.includes(user.role) ? ANALYTICS : null;
+  const feedbackItem = FEEDBACK.roles.includes(user.role) ? FEEDBACK : null;
   const platform  = PLATFORM.filter((i) => i.roles.includes(user.role));
   const masters   = MASTERS.filter((i) => i.roles.includes(user.role));
   const booking   = BOOKING.filter((i) => i.roles.includes(user.role));
 
   const sections = useMemo<NavSection[]>(() => {
     const out: NavSection[] = [];
-    if (dashItem) out.push({ key: 'dashboard', items: analyticsItem ? [dashItem, analyticsItem] : [dashItem] });
+    // Top section: dashboards + feedback. org_admin / customer_admin have no
+    // dashboard but still get Feedback here, so it's never orphaned.
+    const topItems = [dashItem, analyticsItem, feedbackItem].filter((i): i is NavItem => i !== null);
+    if (topItems.length > 0) out.push({ key: 'dashboard', items: topItems });
     if (platform.length > 0) out.push({ key: 'platform', label: 'Platform', items: platform });
     if (masters.length > 0) out.push({
       key: 'masters',
@@ -263,7 +311,7 @@ function AppLayoutInner() {
     });
     if (booking.length > 0) out.push({ key: 'booking', label: 'Booking', items: booking });
     return out;
-  }, [dashItem, analyticsItem, platform, masters, booking]);
+  }, [dashItem, analyticsItem, feedbackItem, platform, masters, booking]);
 
   const initials = (user.name?.[0] || user.username?.[0] || 'U').toUpperCase();
 
@@ -430,6 +478,23 @@ function AppLayoutInner() {
                 </option>
                 {organisations.map((o) => (
                   <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+            )}
+            {showCustomerPicker && (
+              <select
+                aria-label="Customer"
+                title="Customer"
+                className="h-9 rounded-[9px] border border-line-2 bg-card px-2.5 text-[12.5px] font-medium text-inktext min-w-[160px] max-w-[220px] focus:outline-none focus:ring-2 focus:ring-indigo/30 focus:border-indigo disabled:opacity-50"
+                value={scope.customerId ?? ''}
+                onChange={(e) => scope.setCustomerId(e.target.value ? Number(e.target.value) : null)}
+                disabled={customers.length === 0}
+              >
+                <option value="">
+                  {customers.length === 0 ? 'No customers' : 'All customers'}
+                </option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             )}

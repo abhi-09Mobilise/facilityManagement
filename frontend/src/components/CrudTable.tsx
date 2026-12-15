@@ -21,6 +21,8 @@ interface CrudTableProps<T extends Record<string, any>> {
   // row actions
   onEdit?: (row: T) => void;
   onDelete?: (row: T) => Promise<void> | void;
+  // Per-row delete gate (e.g. rows synced from another system). Omitted = all rows.
+  canDelete?: (row: T) => boolean;
   deleteConfirmMessage?: (row: T) => string;
   hideActions?: boolean;
 
@@ -37,7 +39,7 @@ interface CrudTableProps<T extends Record<string, any>> {
 export default function CrudTable<T extends Record<string, any>>({
   rows, columns, loading, getRowId,
   rowCount, page, pageSize, onPageChange,
-  onEdit, onDelete, deleteConfirmMessage, hideActions,
+  onEdit, onDelete, canDelete, deleteConfirmMessage, hideActions,
   emptyMessage, emptyHint,
 }: CrudTableProps<T>) {
   const [pending, setPending] = useState<T | null>(null);
@@ -81,7 +83,7 @@ export default function CrudTable<T extends Record<string, any>>({
               </IconButton>
             </Tooltip>
           )}
-          {onDelete && (
+          {onDelete && (!canDelete || canDelete(p.row)) && (
             <Tooltip title="Delete">
               <IconButton size="small" onClick={() => setPending(p.row)}>
                 <DeleteIcon fontSize="small" />
@@ -92,7 +94,7 @@ export default function CrudTable<T extends Record<string, any>>({
       ),
     };
     return [...normalizedColumns, actionsCol];
-  }, [normalizedColumns, onEdit, onDelete, hideActions]);
+  }, [normalizedColumns, onEdit, onDelete, canDelete, hideActions]);
 
   const isServer = typeof rowCount === 'number';
 

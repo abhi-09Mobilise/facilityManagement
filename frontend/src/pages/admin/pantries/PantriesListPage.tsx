@@ -3,7 +3,7 @@
 // + CrudTable + navbar-registered refresh + S.No + status toggle.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Box, Chip, Stack, Switch, TextField, Typography } from '@mui/material';
 import type { GridColDef } from '@mui/x-data-grid';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '@/components/PageHeader';
@@ -62,7 +62,8 @@ export default function PantriesListPage() {
     const needle = q.toLowerCase();
     return rows.filter((r) =>
       r.name?.toLowerCase().includes(needle) ||
-      (r.site_name || '').toLowerCase().includes(needle)
+      (r.site_name || '').toLowerCase().includes(needle) ||
+      (r.floor_name || '').toLowerCase().includes(needle)
     );
   }, [rows, q]);
 
@@ -73,12 +74,29 @@ export default function PantriesListPage() {
 
   const columns: GridColDef<PantryRow>[] = [
     { field: '_sno', headerName: 'S.No', width: 80, sortable: false, filterable: false },
-    { field: 'name', headerName: 'Name', flex: 1, minWidth: 200 },
     {
-      field: 'site_id', headerName: 'Site', width: 200,
+      field: 'name', headerName: 'Name', flex: 1, minWidth: 220,
+      // Synced pantries get a small source chip so admins know the row is
+      // managed elsewhere (menu edits are refused by the API).
+      renderCell: (p) => (
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+          <Typography variant="body2" noWrap>{p.row.name}</Typography>
+          {p.row.source_system && (
+            <Chip size="small" label={p.row.source_system === 'embassy' ? 'Embassy' : p.row.source_system}
+              color="info" variant="outlined" sx={{ height: 20, fontSize: 11, textTransform: 'capitalize' }} />
+          )}
+        </Stack>
+      ),
+    },
+    {
+      field: 'site_id', headerName: 'Site', width: 180,
       valueGetter: (_v, row) => row.site_name || `#${row.site_id}`,
     },
-    { field: 'menu_count', headerName: 'Menu items', width: 130 },
+    {
+      field: 'floor_id', headerName: 'Floor', width: 150,
+      valueGetter: (_v, row) => row.floor_name || (row.floor_id ? `#${row.floor_id}` : 'Whole site'),
+    },
+    { field: 'menu_count', headerName: 'Menu items', width: 120 },
     {
       field: 'status', headerName: 'Status', width: 140, sortable: false,
       renderCell: (p) => {
@@ -121,7 +139,7 @@ export default function PantriesListPage() {
           <TextField
             label="Search" size="small"
             value={draftQ} onChange={(e) => setDraftQ(e.target.value)}
-            placeholder="Name or site"
+            placeholder="Name, site or floor"
             autoFocus
           />
         </FilterPopover>

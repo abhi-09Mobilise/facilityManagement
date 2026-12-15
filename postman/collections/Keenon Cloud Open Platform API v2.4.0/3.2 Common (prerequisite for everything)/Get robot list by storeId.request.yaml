@@ -1,0 +1,23 @@
+$kind: http-request
+description: |-
+  Robots under a store.
+
+  **Response `data[]`**: `robotId`, `robotName`, `onlineStatus` (0 offline / 1 online), `power`, `robotModel` (T-series APP >= 1.8.0 only), `appVersion`, `city`, `onlineType` (2 wifi, 3 3G, 4 4G, 5 unknown).
+url: "{{base_url}}/api/open/data/v1/store/robot/list?storeId={{storeId}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store Id, e.g. S00000001
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      if (j.code === 610000 && j.data && j.data.length) {
+          pm.collectionVariables.set('robotId', j.data[0].robotId);
+      }
+    language: text/javascript
+settings: {}
+order: 3000

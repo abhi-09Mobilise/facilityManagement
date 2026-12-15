@@ -1,0 +1,5 @@
+$kind: collection
+auth:
+  - id: b3e668c7-10a4-4116-b325-3c4d37d78b1f
+    type: bearer
+    name: bearer auth

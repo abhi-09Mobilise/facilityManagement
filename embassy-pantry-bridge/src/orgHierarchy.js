@@ -1,35 +1,45 @@
-// Embassy org-hierarchy reader.
+// Embassy organisation hierarchy, read-only, as the FM importer needs it.
 //
-// SEPARATE from the pantry queries (queries.js) on purpose — this feeds the FM
-// masters import (organisations / sites / buildings / floors), not the pantry
-// widget. READ-ONLY: only SELECTs, never writes to the Embassy DB.
+// FM hierarchy (migration 060):
+//   tenant > organisation > customer > site > block > building > floor
 //
-// Embassy hierarchy (scoped by org_id — Embassy = org_id 13):
-//   0_org (13)                         -> FM tenant (fixed, not imported)
-//   0_org_pl      (pl_id)              -> FM organisations
-//   0_org_pc      (pc_id, pl_id)       -> NOT an FM level; used only to map a
-//                                         block's pc_id up to its pl (org)
-//   0_org_pc_block    (id, pc_id)              -> FM sites
-//   0_org_pc_building (id, block_id)           -> FM buildings
-//   0_org_pc_floor    (id, block_id, building_id, floor_img) -> FM floors
+// Embassy tables (verified against Embassy's own UI labels):
+//   0_org             -> FM organisations   (one per Embassy org)
+//   0_org_pl          -> FM customers       (Embassy "Customer master")
+//   0_org_pc          -> FM sites           (Embassy "Site" / profit center)
+//   0_org_pc_block    -> FM blocks
+//   0_org_pc_building -> FM buildings       (block_id, pc_id)
+//   0_org_pc_floor    -> FM floors          (block_id, building_id, pc_id; floor_img)
 //
-// All lists are filtered to `org_id = ? AND trash = 0`. The FM importer
-// resolves parents from these via source_ref (the Embassy PKs).
+// Names: 0_org.org_name and some 0_org_pc.pc_desc are Laravel-encrypted.
+// We read them through laravelCrypt.readable() (plain -> as is; encrypted ->
+// decrypted when EMBASSY_APP_KEY is set, else null). A site whose pc_desc is
+// unreadable falls back to its active display name (0_org_pc_dsply_nme), then
+// "Site <pc_ext_id>".
+//
+// All lists are filtered to `org_id = ? AND trash = 0`.
 
 const db = require('./db');
+const crypt = require('./laravelCrypt');
 
-// Each query returns only the columns the FM importer needs. trash=0 excludes
-// soft-deleted rows; status is passed through for the importer to map.
 async function fetchHierarchyLive(orgId) {
-  const [organisations, pcMap, sites, buildings, floors] = await Promise.all([
+  const [orgRows, customers, pcs, dsply, blocks, buildings, floors] = await Promise.all([
+    db.query('SELECT org_id, org_name, org_ext_id, status FROM `0_org` WHERE org_id = ? LIMIT 1', [orgId]),
     db.query(
-      'SELECT pl_id, pl_name, logo, status ' +
+      'SELECT pl_id, pl_name, logo, pl_ext_id, status ' +
       '  FROM `0_org_pl` WHERE org_id = ? AND trash = 0 ORDER BY pl_id',
       [orgId]
     ),
     db.query(
-      'SELECT pc_id, pl_id ' +
-      '  FROM `0_org_pc` WHERE org_id = ? AND trash = 0',
+      'SELECT pc_id, pl_id, pc_desc, pc_ext_id, status ' +
+      '  FROM `0_org_pc` WHERE org_id = ? AND trash = 0 ORDER BY pc_id',
+      [orgId]
+    ),
+    db.query(
+      'SELECT d.pc_id, d.dsply_nme ' +
+      '  FROM `0_org_pc_dsply_nme` d ' +
+      '  JOIN `0_org_pc` pc ON pc.pc_id = d.pc_id AND pc.org_id = ? ' +
+      ' WHERE d.status = 1 AND d.trash = 0 ORDER BY d.pc_id, d.id',
       [orgId]
     ),
     db.query(
@@ -38,64 +48,94 @@ async function fetchHierarchyLive(orgId) {
       [orgId]
     ),
     db.query(
-      'SELECT id, block_id, building_name, status ' +
+      'SELECT id, pc_id, block_id, building_name, status ' +
       '  FROM `0_org_pc_building` WHERE org_id = ? AND trash = 0 ORDER BY id',
       [orgId]
     ),
     db.query(
-      'SELECT id, block_id, building_id, floor_name, floor_img, status ' +
+      'SELECT id, pc_id, block_id, building_id, floor_name, floor_img, status ' +
       '  FROM `0_org_pc_floor` WHERE org_id = ? AND trash = 0 ORDER BY id',
       [orgId]
     ),
   ]);
 
+  // Latest active display name per site (pc).
+  const displayName = new Map();
+  for (const d of dsply) {
+    const n = String(d.dsply_nme || '').trim();
+    if (n) displayName.set(Number(d.pc_id), n);
+  }
+
+  const o = orgRows[0] || null;
+  const org = {
+    org_id: Number(orgId),
+    org_name: o ? crypt.readable(o.org_name) : null,   // null when encrypted and no key
+    org_ext_id: o && o.org_ext_id ? String(o.org_ext_id) : null,
+    status: o ? Number(o.status) : 1,
+  };
+
   return {
     org_id: Number(orgId),
-    organisations: organisations.map((r) => ({
-      pl_id: Number(r.pl_id), pl_name: r.pl_name, logo: r.logo || null, status: Number(r.status),
+    org,
+    customers: customers.map((r) => ({
+      pl_id: Number(r.pl_id), pl_name: String(r.pl_name || '').trim() || ('Customer ' + r.pl_id),
+      logo: r.logo || null, pl_ext_id: r.pl_ext_id ? String(r.pl_ext_id) : null, status: Number(r.status),
     })),
-    pcMap: pcMap.map((r) => ({ pc_id: Number(r.pc_id), pl_id: Number(r.pl_id) })),
-    sites: sites.map((r) => ({
-      id: Number(r.id), pc_id: Number(r.pc_id), block_name: r.block_name, status: Number(r.status),
+    sites: pcs.map((r) => {
+      const pcId = Number(r.pc_id);
+      // Official name first (pc_desc, plain or decrypted); the QR display
+      // name only when that is unreadable; else a stable placeholder.
+      const plain = crypt.readable(r.pc_desc);
+      const name = plain || displayName.get(pcId) || ('Site ' + (r.pc_ext_id || pcId));
+      return {
+        pc_id: pcId, pl_id: Number(r.pl_id), name: name.slice(0, 180),
+        pc_ext_id: r.pc_ext_id ? String(r.pc_ext_id) : null, status: Number(r.status),
+        name_encrypted: !plain && crypt.looksEncrypted(r.pc_desc),
+      };
+    }),
+    blocks: blocks.map((r) => ({
+      id: Number(r.id), pc_id: Number(r.pc_id), block_name: String(r.block_name || '').trim() || ('Block ' + r.id), status: Number(r.status),
     })),
     buildings: buildings.map((r) => ({
-      id: Number(r.id), block_id: Number(r.block_id), building_name: r.building_name, status: Number(r.status),
+      id: Number(r.id), pc_id: Number(r.pc_id), block_id: Number(r.block_id),
+      building_name: String(r.building_name || '').trim() || ('Building ' + r.id), status: Number(r.status),
     })),
     floors: floors.map((r) => ({
-      id: Number(r.id), block_id: Number(r.block_id), building_id: Number(r.building_id),
-      floor_name: r.floor_name, floor_img: r.floor_img || null, status: Number(r.status),
+      id: Number(r.id), pc_id: Number(r.pc_id), block_id: Number(r.block_id), building_id: Number(r.building_id),
+      floor_name: String(r.floor_name || '').trim() || ('Floor ' + r.id), floor_img: r.floor_img || null, status: Number(r.status),
     })),
   };
 }
 
 // Deterministic mock tree so BRIDGE_MODE=mock exercises the FM importer wiring
-// end-to-end without the Embassy subnet. 2 orgs -> 1 pc each -> 2 sites ->
-// 1 building each -> 2 floors each.
+// end-to-end without the Embassy subnet:
+//   1 org -> 2 customers -> 1 site each -> blocks -> buildings -> floors.
 function mockHierarchy(orgId) {
-  const organisations = [
-    { pl_id: 101, pl_name: 'Embassy TechVillage', logo: null, status: 1 },
-    { pl_id: 102, pl_name: 'Embassy GolfLinks',   logo: null, status: 1 },
-  ];
-  const pcMap = [
-    { pc_id: 201, pl_id: 101 },
-    { pc_id: 202, pl_id: 102 },
+  const org = { org_id: Number(orgId) || 13, org_name: 'Embassy (mock)', org_ext_id: null, status: 1 };
+  const customers = [
+    { pl_id: 101, pl_name: 'Embassy TechVillage', logo: null, pl_ext_id: null, status: 1 },
+    { pl_id: 102, pl_name: 'Embassy GolfLinks',   logo: null, pl_ext_id: null, status: 1 },
   ];
   const sites = [
+    { pc_id: 201, pl_id: 101, name: 'TechVillage Campus', pc_ext_id: '1001', status: 1, name_encrypted: false },
+    { pc_id: 202, pl_id: 102, name: 'GolfLinks Campus',   pc_ext_id: '1002', status: 1, name_encrypted: false },
+  ];
+  const blocks = [
     { id: 301, pc_id: 201, block_name: 'TechVillage Block A', status: 1 },
     { id: 302, pc_id: 201, block_name: 'TechVillage Block B', status: 1 },
     { id: 303, pc_id: 202, block_name: 'GolfLinks Block A',   status: 1 },
   ];
   const buildings = [
-    { id: 401, block_id: 301, building_name: 'Tower 1', status: 1 },
-    { id: 402, block_id: 302, building_name: 'Tower 2', status: 1 },
-    { id: 403, block_id: 303, building_name: 'Tower 1', status: 1 },
+    { id: 401, pc_id: 201, block_id: 301, building_name: 'Tower 1', status: 1 },
+    { id: 402, pc_id: 201, block_id: 302, building_name: 'Tower 2', status: 1 },
+    { id: 403, pc_id: 202, block_id: 303, building_name: 'Tower 1', status: 1 },
   ];
   const floors = [
-    { id: 501, block_id: 301, building_id: 401, floor_name: 'Ground', floor_img: null, status: 1 },
-    { id: 502, block_id: 301, building_id: 401, floor_name: 'Level 1', floor_img: null, status: 1 },
-    { id: 503, block_id: 303, building_id: 403, floor_name: 'Ground', floor_img: null, status: 1 },
+    { id: 501, pc_id: 201, block_id: 301, building_id: 401, floor_name: 'Ground',  floor_img: null, status: 1 },
+    { id: 502, pc_id: 201, block_id: 301, building_id: 401, floor_name: 'Level 1', floor_img: null, status: 1 },
+    { id: 503, pc_id: 202, block_id: 303, building_id: 403, floor_name: 'Ground',  floor_img: null, status: 1 },
   ];
-  return { org_id: Number(orgId) || 13, organisations, pcMap, sites, buildings, floors };
+  return { org_id: org.org_id, org, customers, sites, blocks, buildings, floors };
 }
 
 module.exports = { fetchHierarchyLive, mockHierarchy };

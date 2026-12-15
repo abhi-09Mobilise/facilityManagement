@@ -1,0 +1,12 @@
+$kind: http-request
+description: "**Response `data`**: `building`, `floor`, `coordinate` (`x,y,angle`), `takeElevatorStatus` (0 not using elevator, 1 using)."
+url: "{{base_url}}/api/open/custom/robot/location?robotSn={{robotSn}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Required. Robot SN
+settings: {}
+order: 4000

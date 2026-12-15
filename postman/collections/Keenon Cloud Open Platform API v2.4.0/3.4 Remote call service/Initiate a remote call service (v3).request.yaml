@@ -1,0 +1,44 @@
+$kind: http-request
+description: |-
+  Single-point remote call.
+
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | uuid | String | yes | Point unique identifier |
+  | pointId | String | yes | Point Id |
+  | storeId | String | yes | Store Id |
+  | sceneCode | String | no | Improves call efficiency and success rate |
+  | robotType | String | no | `food` (default) or `hotel` |
+  | robotId | String | no | Robot unique ID |
+  | queuingTime | Integer | no | Queue scheduling time, seconds |
+
+  **Response `data`**: `waitQueuing`, `taskNo`.
+url: "{{base_url}}/api/open/scene/v3/robot/call/task"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "uuid": "{{pointUuid}}",
+      "pointId": "{{pointId}}",
+      "storeId": "{{storeId}}",
+      "sceneCode": "{{sceneCode}}",
+      "robotType": "food",
+      "robotId": "{{robotId}}",
+      "queuingTime": 0
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      if (j.code === 610000 && j.data && j.data.taskNo) {
+          pm.collectionVariables.set('taskNo', j.data.taskNo);
+      }
+    language: text/javascript
+settings: {}
+order: 4000

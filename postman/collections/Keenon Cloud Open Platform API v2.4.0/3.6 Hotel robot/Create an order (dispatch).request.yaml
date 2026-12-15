@@ -1,0 +1,55 @@
+$kind: http-request
+description: |-
+  The robot first goes to the drop point to wait for the user to load the object, then travels to the delivery point. A four-digit code is entered when placing and picking up the object (if configured).
+
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | storeId | String | yes | Store ID |
+  | robotSn | String | no | Robot SN |
+  | mobile | String | no | Phone number, no area code |
+  | endPoint | String | yes | Delivery point Id |
+  | endPointName | String | yes | Delivery point name |
+  | putCode | String | no | Put-object code |
+  | takeCode | String | no | Pick-up code |
+  | startPoint | String | no | Drop point Id; defaults to origin |
+  | isShopOrder | Boolean | no | true = container order |
+  | remark | String | no | |
+  | orderName | String | no | |
+  | goods | object[] | no | Cannot be sent for non-container orders |
+  | goods[].merchandiseId | Integer | yes | Product ID |
+  | goods[].merchandiseNumber | Integer | yes | Quantity |
+
+  **Response `data`**: `orderId`, `orderStatus`, `orderStatusDesc`, `orderQueue[]` (queued order numbers).
+
+  **Compatibility**: W series, hotel APP >= v1.12.0.
+url: "{{base_url}}/api/open/custom/order/create"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "storeId": "{{storeId}}",
+      "robotSn": "{{robotSn}}",
+      "mobile": "",
+      "endPoint": "",
+      "endPointName": "",
+      "putCode": "",
+      "takeCode": "",
+      "startPoint": "",
+      "isShopOrder": false,
+      "remark": "",
+      "orderName": "",
+      "goods": [
+        {
+          "merchandiseId": 1,
+          "merchandiseNumber": 1
+        }
+      ]
+    }
+settings: {}
+order: 7000

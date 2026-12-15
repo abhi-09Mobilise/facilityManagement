@@ -1,0 +1,25 @@
+$kind: http-request
+name: GET /v1/esign/envelope/:documentId/download — Download signed PDF / audit trail
+description: |-
+  **Cost: 10 tokens per call.**
+
+  Returns a Leegality CDN URL valid for 5 minutes.
+url: "{{baseUrl}}/v1/idfy/fssai-verify"
+method: POST
+headers:
+  X-API-Key: "{{apiKey}}"
+  X-Environment: "{{environment}}"
+queryParams:
+  - key: index
+    value: "0"
+    disabled: true
+    description: Only for ATTACHMENT / SUPPORTING_DOCUMENT
+body:
+  type: json
+  content: "{\r
+
+    \    \"registration_no\" : \"10825005000414\"\r
+
+    }"
+settings: {}
+order: 3000

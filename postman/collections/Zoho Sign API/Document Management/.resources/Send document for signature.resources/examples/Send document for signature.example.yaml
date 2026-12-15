@@ -1,0 +1,64 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/requests/:Request_Id/submit
+  method: POST
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  pathVariables:
+    - key: Request_Id
+      value: ""
+      description: Request ID of the document to send for signature
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: |-
+          {
+            "requests": {
+              "actions": [
+                {
+                  "verify_recipient": false,
+                  "action_id": "238568888765470",
+                  "action_type": "SIGN",
+                  "private_notes": "Sign the doc",
+                  "signing_order": 0,
+                  "fields": [
+                  {
+                     "field_type_name": "Email",
+                     "text_property":{
+          			"font":"Roboto",
+          			"font_size":11,
+          			"font_color":"000000",
+          			"max_field_length":100,
+          			"is_bold":false,
+          			"is_italic":false
+          		},
+                        "field_category": "textfield",
+                        "field_label": "Email",
+                        "is_mandatory": true,
+                        "page_no": 0,
+                        "document_id": "2385687500987112",
+                        "field_name": "Email",
+                        "y_coord": 51,
+                        "action_id": "238568888765470",
+                        "abs_width": 16,
+                        "x_coord": 53,
+                        "abs_height": 2
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 }
+        description: It is an Optional field. To use, enable it and enter the values appropriately.
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

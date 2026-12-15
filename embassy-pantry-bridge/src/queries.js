@@ -122,8 +122,93 @@ async function aggregateAll(pcId, from, to) {
   return { created, delivered, inProgress, avgDeliveryMin, daily, topItems };
 }
 
+// ===== Per-day variants, for the nightly FM sync (Option B) =====
+// Same predicates as Q1–Q6 but bucketed by day so FM can reconstruct any
+// [from,to] window from its own tables (see migration 055).
+
+// created-per-day is just q5DailyCounts (bucketed by DATE(created_at)).
+
+async function d2DeliveredDaily(pcId, from, to) {
+  const rows = await db.query(
+    'SELECT DATE(dlvrd_on) AS day, COUNT(*) AS n ' +
+    '  FROM `60_pntry_order` ' +
+    ' WHERE pc_id = ? AND ' + DELIVERED_PREDICATE + ' ' +
+    '   AND dlvrd_on >= ? AND dlvrd_on < ? ' +
+    ' GROUP BY DATE(dlvrd_on)',
+    [pcId, from, to]
+  );
+  return rows.map((r) => ({ day: String(r.day), n: Number(r.n) }));
+}
+
+async function d3InProgressDaily(pcId, from, to) {
+  const rows = await db.query(
+    'SELECT DATE(created_at) AS day, COUNT(*) AS n ' +
+    '  FROM `60_pntry_order` ' +
+    ' WHERE pc_id = ? AND created_at >= ? AND created_at < ? ' +
+    '   AND ord_status NOT IN (3, 6) ' +
+    "   AND (dlvrd_on IS NULL OR dlvrd_on = '0000-00-00 00:00:00') " +
+    ' GROUP BY DATE(created_at)',
+    [pcId, from, to]
+  );
+  return rows.map((r) => ({ day: String(r.day), n: Number(r.n) }));
+}
+
+// Raw delivery-time components per day so a window avg is exact:
+//   avg_min = SUM(sum_sec) / SUM(n) / 60   over the chosen window.
+async function d4DeliveryTimingDaily(pcId, from, to) {
+  const rows = await db.query(
+    'SELECT DATE(dlvrd_on) AS day, ' +
+    '       SUM(TIMESTAMPDIFF(SECOND, created_at, dlvrd_on)) AS sum_sec, ' +
+    '       COUNT(*) AS n ' +
+    '  FROM `60_pntry_order` ' +
+    ' WHERE pc_id = ? AND ' + DELIVERED_PREDICATE + ' ' +
+    '   AND dlvrd_on >= ? AND dlvrd_on < ? ' +
+    ' GROUP BY DATE(dlvrd_on)',
+    [pcId, from, to]
+  );
+  return rows.map((r) => ({ day: String(r.day), sum_sec: Number(r.sum_sec || 0), n: Number(r.n) }));
+}
+
+async function d6ItemsDaily(pcId, from, to) {
+  const rows = await db.query(
+    'SELECT DATE(ord.created_at) AS day, fim.item_name AS name, SUM(itm.order_qty) AS orders ' +
+    '  FROM `60_pntry_order_itm` AS itm ' +
+    '  INNER JOIN `60_pntry_order`      AS ord ON ord.order_id = itm.order_id ' +
+    '  INNER JOIN `60_food_item_master` AS fim ON fim.item_id  = itm.item_id ' +
+    ' WHERE ord.pc_id = ? AND ord.created_at >= ? AND ord.created_at < ? ' +
+    ' GROUP BY DATE(ord.created_at), fim.item_id, fim.item_name',
+    [pcId, from, to]
+  );
+  return rows.map((r) => ({ day: String(r.day), name: r.name, orders: Number(r.orders) }));
+}
+
+// Bundle the per-day rows into { days:[{day,created,delivered,in_progress,
+// delivery_sum_sec,delivered_timed}], items:[{day,name,orders}] } — the shape
+// syncPantry writes into FM.
+async function aggregateDaily(pcId, from, to) {
+  const [created, delivered, inprog, timing, items] = await Promise.all([
+    q5DailyCounts(pcId, from, to),
+    d2DeliveredDaily(pcId, from, to),
+    d3InProgressDaily(pcId, from, to),
+    d4DeliveryTimingDaily(pcId, from, to),
+    d6ItemsDaily(pcId, from, to),
+  ]);
+  const byDay = new Map();
+  const ensure = (d) => {
+    if (!byDay.has(d)) byDay.set(d, { day: d, created: 0, delivered: 0, in_progress: 0, delivery_sum_sec: 0, delivered_timed: 0 });
+    return byDay.get(d);
+  };
+  for (const r of created)  ensure(r.day).created = Number(r.orders);
+  for (const r of delivered) ensure(r.day).delivered = r.n;
+  for (const r of inprog)   ensure(r.day).in_progress = r.n;
+  for (const r of timing) { const e = ensure(r.day); e.delivery_sum_sec = r.sum_sec; e.delivered_timed = r.n; }
+  return { days: [...byDay.values()], items };
+}
+
 module.exports = {
   q1CreatedCount, q2DeliveredCount, q3InProgressCount,
   q4AvgDeliveryMinutes, q5DailyCounts, q6TopItems,
   aggregateAll,
+  d2DeliveredDaily, d3InProgressDaily, d4DeliveryTimingDaily, d6ItemsDaily,
+  aggregateDaily,
 };

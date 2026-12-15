@@ -1,0 +1,196 @@
+$kind: collection
+description: |
+  # Keenon Cloud Open Platform API — v2.4.0
+
+  Generated from *Open Platform Document V2.4.pdf*. Covers all 44 REST endpoints
+  across sections 3.2 – 3.8.
+
+  ## Getting started
+
+  1. Select the **Keenon Open Platform** environment.
+  2. Fill in `client_id` and `client_secret` (supplied by Keenon — there is no self-service
+     registration, and no password recovery for the secret).
+  3. Pick your `base_url`:
+     - `https://console.peanut.keenonrobot.com` — Domestic (China) production
+     - `https://es.robotkeenon.com` — EU production
+     - `https://cloud.robotkeenon.com` — Japan production
+  4. Send any request. A collection-level pre-request script fetches and caches the
+     `access_token` automatically, refreshing it 60s before expiry. You can also run
+     **Get access_token** manually.
+
+  Several requests chain automatically: *Get store list* sets `storeId`, *Get robot list*
+  sets `robotId`, *Get scene list* sets `sceneCode`, *Query point list* sets `pointUuid`
+  and `pointId`, and the call endpoints set `taskNo`.
+
+  ## Conventions
+
+  - All request and response bodies are UTF-8.
+  - Every endpoint except the token endpoint requires `Authorization: bearer <access_token>`
+    (note the lowercase `bearer`, as printed in the doc).
+  - Standard envelope: `{"code": Integer, "msg": "String", "data": Object|List}` —
+    `data` is only present when `code` is `610000`.
+
+  ## Return codes
+
+  | code | meaning |
+  |---|---|
+  | 610000 | Request successful |
+  | 610001 | Wrong username or password (client_id / client_secret) |
+  | 610401 | Token invalid or expired |
+  | 610403 | No permission to access interface or resource |
+  | 610500 | Server exception |
+  | 610601 | Request parameter exception |
+  | 610609 | Interface calls too frequent |
+  | 614920 | No robot available |
+  | 617000 | Request IP restricted by risk control |
+
+  ## Rate limiting
+
+  Task query endpoints are risk-controlled — frequent access can disable your IP or
+  `client_id`. Prefer webhook callbacks. If you must poll, use ~3s for call tasks and
+  ~1h for local robot tasks. The hatch control endpoint allows one call per robot per 10s.
+
+  ## Caveats carried over from the PDF
+
+  - `PUT/GET /custom/robot/call/config/{storeId}/{robotSn}` are printed without the
+    `/api/open` prefix — reproduced verbatim here.
+  - `GET api/open/custom/robot/map` is printed without a leading slash — normalised.
+  - `POST /api/open/scene/v2/robot/call/back/task`, `POST /api/open/scene/v1/robot/task/info`
+    and `POST /api/open/custom/robot/position` take their inputs as **query parameters**,
+    not a JSON body, per the doc's "Param" tables.
+  - Interfaces or fields shown struck through in the PDF are deprecated and typically
+    survive 2–3 more version iterations.
+
+  ## Webhook callbacks (Appendix 1)
+
+  Callbacks are pushed by Keenon to a URL you configure via the webhook configuration
+  (added in v1.2.0). They are **not** requests you send — this note documents them so you
+  know what to expect on your listener.
+
+  | # | Callback |
+  |---|---|
+  | 4.1 | Remote call |
+  | 4.2 | Machine presence |
+  | 4.3 | Machine online |
+  | 4.4 | Machine power information |
+  | 4.5 | Remote dispatch order status |
+  | 4.6 | Robot delivery task |
+  | 4.7 | Machine working status / callable status |
+  | 4.8 | Machine coordinate position and nearby point |
+  | 4.9 | Remote task real-time status |
+  | 4.10 | Cleaning robot real-time status push |
+  | 4.11 | Cleaning robot backflush task |
+  | 4.12 | Cleaning robot complete task |
+  | 4.13 | Cleaning robot pause task |
+  | 4.14 | Cleaning robot temporary task |
+  | 4.15 | Cleaning robot create scheduling task |
+  | 4.16 | Cleaning robot modify task schedule |
+  | 4.17 | Cleaning robot delete / enable / disable scheduling task |
+  | 4.18 | Robot API elevator riding message |
+
+  ### Callback signature (Appendix 2)
+
+  Signing is applied only when enabled for your account — contact Keenon technical support.
+  Signature parameters arrive as HTTP request headers:
+
+  ```
+  X-Signature: a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6
+  X-Nonce: abc123def456
+  X-Timestamp: 1640995200000
+  Content-Type: application/json
+  ```
+
+  To verify: concatenate the sorted parameters and your secret, then MD5 the result.
+
+  ```
+  body={"userId":"12345","action":"create"}&nonce=abc123def456&timestamp=1640995200000&your_secret_key
+  ```
+
+  `your_secret_key` is the `client_secret` used to obtain the token.
+variables:
+  access_token: ""
+  token_expires_at: "0"
+  storeId: ""
+  robotId: ""
+  sceneCode: ""
+  pointUuid: ""
+  pointId: ""
+  taskNo: ""
+  strategyId: ""
+  areaId: ""
+  cleanModelId: ""
+  backPointId: ""
+  client_id: ""
+  client_secret: ""
+  base_url: ""
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      // Auto-fetch an access_token when there isn't a valid cached one.
+      // Skips itself for the token request so it can't recurse.
+      const isTokenCall = pm.request.url.getPath().indexOf('/oauth/token') !== -1;
+      if (!isTokenCall) {
+          const token = pm.collectionVariables.get('access_token');
+          const expiresAt = Number(pm.collectionVariables.get('token_expires_at') || 0);
+          if (!token || Date.now() >= expiresAt) {
+              const base = pm.variables.replaceIn('{{base_url}}');
+              pm.sendRequest({
+                  url: base + '/api/open/oauth/token',
+                  method: 'POST',
+                  header: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                  body: {
+                      mode: 'urlencoded',
+                      urlencoded: [
+                          { key: 'client_id', value: pm.variables.replaceIn('{{client_id}}') },
+                          { key: 'client_secret', value: pm.variables.replaceIn('{{client_secret}}') },
+                          { key: 'grant_type', value: 'client_credentials' }
+                      ]
+                  }
+              }, function (err, res) {
+                  if (err) { console.error('token fetch failed', err); return; }
+                  const j = res.json();
+                  if (j && j.access_token) {
+                      pm.collectionVariables.set('access_token', j.access_token);
+                      const ttl = Number(j.expires_in || 7200);
+                      pm.collectionVariables.set('token_expires_at', Date.now() + (ttl - 60) * 1000);
+                      console.log('access_token refreshed');
+                  } else {
+                      console.error('no access_token in response', j);
+                  }
+              });
+          }
+      }
+    language: text/javascript
+  - type: http:afterResponse
+    code: |-
+      // Shared assertions for the Keenon envelope
+      pm.test('HTTP 200', function () { pm.response.to.have.status(200); });
+
+      const codes = {
+          610000: 'Request successful',
+          610001: 'Wrong username or password (client_id / client_secret)',
+          610401: 'Token invalid or expired',
+          610403: 'Insufficient operation permission',
+          610500: 'Server exception',
+          610601: 'Request parameter exception',
+          610609: 'Interface calls too frequent',
+          614920: 'No robot available',
+          617000: 'Request IP has been restricted (risk control)'
+      };
+
+      try {
+          const j = pm.response.json();
+          if (j && typeof j.code !== 'undefined') {
+              if (j.code !== 610000) {
+                  console.warn('Keenon code ' + j.code + ': ' + (codes[j.code] || j.msg));
+              }
+              pm.test('Keenon code 610000', function () { pm.expect(j.code).to.eql(610000); });
+          }
+      } catch (e) { /* token endpoint / binary responses */ }
+    language: text/javascript
+auth:
+  - id: d69715ea-353e-4ca7-b6fe-935ca10e7aa4
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

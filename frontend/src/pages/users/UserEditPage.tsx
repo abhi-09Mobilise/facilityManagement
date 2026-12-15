@@ -20,8 +20,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '@/components/PageHeader';
 import { usersApi } from '@/api/users.api';
 import { sitesApi } from '@/api/sites.api';
+import { customersApi } from '@/api/customers.api';
 import { departmentsApi } from '@/api/departments.api';
 import { useTenantScope } from '@/context/TenantScopeContext';
+import type { Customer } from '@/types';
 import type { Department, Site, User } from '@/types';
 
 interface FormState {
@@ -33,6 +35,7 @@ interface FormState {
   designation: string;
   department_id: number | '';
   site_id: number | '';
+  customer_id: number | '';   // 060
   status: boolean;
   is_approved: boolean;
   is_approver: boolean;
@@ -76,6 +79,7 @@ export default function UserEditPage() {
           designation: u.designation || '',
           department_id: u.department_id ?? '',
           site_id: u.site_id ?? '',
+          customer_id: u.customer_id ?? '',
           status: u.status !== 0,
           is_approved: u.is_approved !== 0,
           is_approver: u.is_approver === 1,
@@ -93,6 +97,14 @@ export default function UserEditPage() {
       })
       .finally(() => setLoading(false));
   }, [userId]);
+
+  // 060: customers of the scoped organisation (optional for the user).
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  useEffect(() => {
+    customersApi.list({ limit: 200, tenant_id: scope.tenantId ?? undefined, organisation_id: scope.organisationId ?? undefined })
+      .then((r) => setCustomers(r.data?.data || []))
+      .catch(() => setCustomers([]));
+  }, [scope.tenantId, scope.organisationId]);
 
   function bind(key: keyof FormState) {
     return (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -127,6 +139,7 @@ export default function UserEditPage() {
         designation: form.designation || undefined,
         department_id: form.department_id === '' ? null : form.department_id,
         site_id:       form.site_id === ''       ? null : form.site_id,
+        customer_id:   form.customer_id === ''   ? null : form.customer_id,
         status:      form.status      ? 1 : 0,
         is_approved: form.is_approved ? 1 : 0,
         is_approver: form.is_approver ? 1 : 0,
@@ -184,6 +197,17 @@ export default function UserEditPage() {
               <TextField label="Mobile" fullWidth value={form.mobile} onChange={bind('mobile')} />
             </Stack>
 
+            {customers.length > 0 && (
+              <TextField
+                select label="Customer" fullWidth
+                value={form.customer_id}
+                onChange={(e) => setForm((f) => f && ({ ...f, customer_id: e.target.value === '' ? '' : Number(e.target.value) }))}
+                helperText="Optional — the customer this user belongs to (required for a customer admin)."
+              >
+                <MenuItem value="">— No customer —</MenuItem>
+                {customers.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+              </TextField>
+            )}
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               <TextField
                 select label="Site" fullWidth

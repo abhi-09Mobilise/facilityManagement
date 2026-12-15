@@ -36,6 +36,7 @@ import LoginPage from '@/pages/auth/LoginPage';
 const RegisterPage        = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage  = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage   = lazy(() => import('@/pages/auth/ResetPasswordPage'));
+const SsoLandingPage      = lazy(() => import('@/pages/auth/SsoLandingPage'));
 
 // --- Lazy: public portal (anonymous visitors — different audience) ------
 const PublicLandingPage         = lazy(() => import('@/pages/public/PublicLandingPage'));
@@ -53,12 +54,14 @@ const KioskPage                 = lazy(() => import('@/pages/kiosk/KioskPage'));
 // --- Lazy: heavy admin dashboard (recharts ~95KB gz) --------------------
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'));
 const SpaceDeskDashboardPage = lazy(() => import('@/pages/dashboard/SpaceDeskDashboardPage'));
+const FeedbackListPage = lazy(() => import('@/pages/admin/feedback/FeedbackListPage'));
 const RolePermissionsPage = lazy(() => import('@/pages/admin/permissions/RolePermissionsPage'));
 
 // --- Lazy: booker pages -------------------------------------------------
 const FacilityBookingPage = lazy(() => import('@/pages/facility/FacilityBookingPage'));
 const FacilityDetailPage  = lazy(() => import('@/pages/facility/FacilityDetailPage'));
 const MyBookingsPage      = lazy(() => import('@/pages/myBookings/MyBookingsPage'));
+const PantryOrderPage     = lazy(() => import('@/pages/pantry/PantryOrderPage'));
 
 // --- Lazy: approvals (approvers + admins) -------------------------------
 const ApprovalsInboxPage  = lazy(() => import('@/pages/approvals/ApprovalsInboxPage'));
@@ -84,6 +87,10 @@ const FacilityFormPage    = lazy(() => import('@/pages/admin/facilities/Facility
 const MastersLayout      = lazy(() => import('@/pages/admin/masters/MastersLayout'));
 const BuildingsListPage  = lazy(() => import('@/pages/admin/masters/buildings/BuildingsListPage'));
 const BuildingFormPage   = lazy(() => import('@/pages/admin/masters/buildings/BuildingFormPage'));
+const CustomersListPage  = lazy(() => import('@/pages/admin/masters/customers/CustomersListPage')); // 060
+const CustomerFormPage   = lazy(() => import('@/pages/admin/masters/customers/CustomerFormPage'));  // 060
+const BlocksListPage     = lazy(() => import('@/pages/admin/masters/blocks/BlocksListPage'));       // 060
+const BlockFormPage      = lazy(() => import('@/pages/admin/masters/blocks/BlockFormPage'));        // 060
 const Floor3DPage        = lazy(() => import('@/pages/admin/floor3d/Floor3DPage'));
 const DepartmentsListPage = lazy(() => import('@/pages/admin/departments/DepartmentsListPage'));
 const DepartmentFormPage  = lazy(() => import('@/pages/admin/departments/DepartmentFormPage'));
@@ -135,6 +142,16 @@ export default function App() {
             <Route path="/register"        element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password"  element={<ResetPasswordPage />} />
+            {/* SSO landing (Embassy etc.): /sso/:app?token=<st_token> -> validate -> signed in */}
+            <Route path="/sso/:app"        element={<SsoLandingPage />} />
+
+            {/* SSO landing (no auth): integrating apps redirect the browser to
+                /sso/<app>?token=… ; validates + signs the user in → /overview. */}
+            <Route path="/sso/:app"        element={<SsoLandingPage />} />
+
+            {/* SSO landing (no auth): integrating apps redirect the browser to
+                /sso/<app>?token=… ; validates + signs the user in → /overview. */}
+            <Route path="/sso/:app"        element={<SsoLandingPage />} />
 
             {/* M15 - QR arrival check-in (no auth, no AppLayout) */}
             <Route path="/checkin"                                  element={<CheckinPage />} />
@@ -173,11 +190,17 @@ export default function App() {
               <Route path="/dashboard" element={
                 <RequireRole roles={['super_admin', 'tenant_admin']}><DashboardPage /></RequireRole>
               } />
+              {/* Feedback inbox — browse individual facility ratings (060 ratings). */}
+              <Route path="/admin/feedback" element={
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><FeedbackListPage /></RequireRole>
+              } />
 
               {/* Employee + admins */}
               <Route path="/facility"            element={<FacilityBookingPage />} />
               <Route path="/facility/type/:type" element={<FacilityDetailPage />} />
               <Route path="/my-bookings"         element={<MyBookingsPage />} />
+              {/* Pantry orders (FM -> Embassy). Accepts ?loc=<Embassy room id> for SSO preselection. */}
+              <Route path="/pantry"              element={<PantryOrderPage />} />
               <Route path="/approvals"           element={<ApprovalsInboxPage />} />
               <Route path="/approvals/act"       element={<ApprovalActPage />} />
               {/* F07 - reschedule / cancel via mail (booker landing) */}
@@ -196,7 +219,7 @@ export default function App() {
 
               {/* 3D Floor Studio — dedicated three.js canvas page. */}
               <Route path="/admin/floor-3d" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><Floor3DPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><Floor3DPage /></RequireRole>
               } />
 
               {/* Legacy hierarchy URLs — bounce to the /admin/masters/* shell.
@@ -218,10 +241,10 @@ export default function App() {
                 <RequireRole roles={['super_admin', 'tenant_admin']}><RedirectToMasters segment="buildings" /></RequireRole>
               } />
               <Route path="/admin/departments" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><DepartmentsListPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><DepartmentsListPage /></RequireRole>
               } />
               <Route path="/admin/departments/:id" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><DepartmentFormPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><DepartmentFormPage /></RequireRole>
               } />
               <Route path="/admin/meal-times" element={
                 <RequireRole roles={['super_admin', 'tenant_admin']}><MealTimesListPage /></RequireRole>
@@ -243,7 +266,7 @@ export default function App() {
                   intact below for deep-link compatibility. */}
               <Route
                 element={
-                  <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}>
+                  <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}>
                     <MastersLayout />
                   </RequireRole>
                 }
@@ -251,8 +274,12 @@ export default function App() {
                 <Route path="/admin/masters"                     element={<Navigate to="/admin/masters/sites" replace />} />
                 <Route path="/admin/masters/organisations"       element={<RequireRole roles={['super_admin', 'tenant_admin']}><OrganisationsListPage /></RequireRole>} />
                 <Route path="/admin/masters/organisations/:id"   element={<RequireRole roles={['super_admin', 'tenant_admin']}><OrganisationFormPage /></RequireRole>} />
+                <Route path="/admin/masters/customers"           element={<CustomersListPage />} />
+                <Route path="/admin/masters/customers/:id"       element={<CustomerFormPage />} />
                 <Route path="/admin/masters/sites"               element={<SitesListPage />} />
                 <Route path="/admin/masters/sites/:id"           element={<SiteFormPage />} />
+                <Route path="/admin/masters/blocks"              element={<BlocksListPage />} />
+                <Route path="/admin/masters/blocks/:id"          element={<BlockFormPage />} />
                 <Route path="/admin/masters/buildings"           element={<BuildingsListPage />} />
                 <Route path="/admin/masters/buildings/:id"       element={<BuildingFormPage />} />
                 <Route path="/admin/masters/floors"              element={<FloorsListPage />} />
@@ -262,13 +289,13 @@ export default function App() {
               </Route>
 
               <Route path="/admin/users" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><UsersListPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><UsersListPage /></RequireRole>
               } />
               <Route path="/users/new" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><UserCreatePage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><UserCreatePage /></RequireRole>
               } />
               <Route path="/admin/users/:id" element={
-                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin']}><UserEditPage /></RequireRole>
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><UserEditPage /></RequireRole>
               } />
 
               <Route path="*" element={<Navigate to="/" replace />} />

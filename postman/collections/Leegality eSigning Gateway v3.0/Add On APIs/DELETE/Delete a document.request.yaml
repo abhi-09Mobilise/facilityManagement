@@ -1,0 +1,15 @@
+$kind: http-request
+description: You need to call this API with the documentId to delete a particular invitation or document.
+url: https://sandbox.leegality.com/api/v3.0/sign/request?documentId=
+method: DELETE
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+queryParams:
+  - key: documentId
+    value: ""
+    description: nique document level reference number received as a response to POST call made to the Create API.
+auth:
+  type: noauth
+order: 2000

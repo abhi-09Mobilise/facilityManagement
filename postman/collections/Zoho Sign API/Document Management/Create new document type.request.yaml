@@ -1,0 +1,24 @@
+$kind: http-request
+description: This will help you to create a new document type.
+url: "{{SIGN_URL}}/api/v1/requesttypes"
+method: POST
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+          "request_types": {
+            "request_type_name" : "" ,
+            "request_type_description": ""
+          }
+        }
+      description: Enter name and description of doc type in the keys accordingly.
+settings: {}
+examples: ./.resources/Create new document type.resources/examples
+order: 18000

@@ -1,0 +1,9 @@
+$kind: collection
+description: The Leegality eSigning Gateway APIs
+auth:
+  - id: fbfac457-4051-43c7-b655-93d8ae286643
+    type: apikey
+    name: apikey auth
+    credentials:
+      value: ""
+      key: X-Auth-Token

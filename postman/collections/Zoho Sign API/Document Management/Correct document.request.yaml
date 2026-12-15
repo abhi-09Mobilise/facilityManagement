@@ -1,0 +1,18 @@
+$kind: http-request
+description: |-
+  This will help to alter almost all steps of the document signing process. Apart from editing the document, with the correct document feature, you can:
+
+  1. Add new documents to the envelope
+      
+  2. Add new recipients and change the signing order
+      
+  3. Add or delete document fields
+      
+
+  **Note:** You can correct the document only before none of signers have completed signing the document.
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id/markforcorrection"
+method: POST
+pathVariables:
+  Request_Id: ""
+settings: {}
+order: 4000

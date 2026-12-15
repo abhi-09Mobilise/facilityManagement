@@ -6,20 +6,15 @@
 // self-contained avoids coupling + prop-drilling across pages that don't
 // care about ratings.
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Star, X } from 'lucide-react';
 import { ratingsApi, type Rating } from '@/api/ratings.api';
 import { Button } from '@/components/ui/button';
+import TagInput from '@/components/TagInput';
 
-// Pre-defined tag choices — kept in sync with the mock "most mentioned"
-// tags in sampleData.ts so dashboard "most mentioned" column surfaces
-// meaningful values once real ratings start flowing.
-const PRESET_TAGS = [
-  'Quiet', 'Clean & ready', 'Great Wi-Fi', 'Spacious',
-  'Comfortable', 'Natural light',
-  'Wi-Fi drops', 'AC too cold', 'Noisy', 'Cleanliness',
-  'Booking overlap', 'Easy QR check-in',
-];
+// Quick tags are free-form with suggestions (components/TagInput.tsx). The
+// list comes from GET /ratings/tags: the tenant's own tags by usage, plus the
+// backend's starter set, so "Most mentioned" on the dashboard stays clean.
 
 interface Props {
   bookingId: number;
@@ -40,11 +35,7 @@ export default function RateBookingModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function toggleTag(tag: string) {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
-  }
+  const fetchTags = useCallback((q: string) => ratingsApi.tags(q).then((r) => r.data || []), []);
 
   async function handleSubmit() {
     if (stars < 1) { setError('Please pick a star rating'); return; }
@@ -154,26 +145,7 @@ export default function RateBookingModal({
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
             Quick tags <span className="text-slate-400 dark:text-slate-500 font-normal">(optional)</span>
           </label>
-          <div className="flex flex-wrap gap-1.5">
-            {PRESET_TAGS.map((tag) => {
-              const picked = selectedTags.includes(tag);
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleTag(tag)}
-                  className={
-                    'px-2.5 py-1 text-[11px] rounded-full border transition-colors ' +
-                    (picked
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-600/40'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50')
-                  }
-                >
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
+          <TagInput value={selectedTags} onChange={setSelectedTags} fetchSuggestions={fetchTags} disabled={submitting} />
         </div>
 
         {/* Error */}

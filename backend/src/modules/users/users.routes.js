@@ -10,7 +10,7 @@ router.get('/me-summary', ctrl.meSummary);
 
 // Admin-only from here on. org_admin can manage their own org's users; the
 // controller enforces the tighter role-assignment matrix for them.
-router.use(requireRole('super_admin', 'tenant_admin', 'org_admin'));
+router.use(requireRole('super_admin', 'tenant_admin', 'org_admin', 'customer_admin'));
 router.use(tenantChecker);
 
 router.get('/approvers', ctrl.approvers);

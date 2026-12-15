@@ -1,6 +1,6 @@
 // Shared types for the multi-tenant Facility Booking app.
 
-export type Role = 'super_admin' | 'tenant_admin' | 'org_admin' | 'approver' | 'employee';
+export type Role = 'super_admin' | 'tenant_admin' | 'org_admin' | 'customer_admin' | 'approver' | 'employee';
 
 export interface ApiEnvelope<T = unknown> {
   status: boolean;
@@ -32,6 +32,7 @@ export interface CurrentUser {
   // without a secondary API call.
   organisation_id?: number | null;
   organisation_name?: string | null;
+  customer_id?: number | null;   // 060: set for customer_admin (and customer-scoped users)
   department_id?: number | null;
 }
 
@@ -89,11 +90,47 @@ export interface Site {
   // create; edit is locked.
   organisation_id?: number;
   organisation_name?: string;
+  // 060: optional Customer (between organisation and site).
+  customer_id?: number | null;
+  customer_name?: string | null;
   name: string;
   code?: string;
   address?: string;
   timezone?: string;
   status: 0 | 1;
+  created_at?: string;
+}
+
+// 060 — Customer: the level between Organisation and Site (Embassy
+// "Customer master", 0_org_pl). Sites optionally belong to a customer.
+export interface Customer {
+  id: number;
+  tenant_id: number;
+  tenant_name?: string;
+  organisation_id: number;
+  organisation_name?: string;
+  name: string;
+  code?: string | null;
+  logo_url?: string | null;
+  status: 0 | 1;
+  source_system?: string | null;
+  site_count?: number;
+  created_at?: string;
+}
+
+// 060 — Block: the level between Site and Building (Embassy 0_org_pc_block).
+export interface Block {
+  id: number;
+  tenant_id: number;
+  site_id: number;
+  site_name?: string;
+  organisation_id?: number;
+  customer_id?: number | null;
+  name: string;
+  code?: string | null;
+  status: 0 | 1;
+  source_system?: string | null;
+  building_count?: number;
   created_at?: string;
 }
 
@@ -107,6 +144,10 @@ export interface Building {
   organisation_name?: string;
   site_id: number;
   site_name?: string;
+  // 060: optional Block (between site and building).
+  block_id?: number | null;
+  block_name?: string | null;
+  customer_id?: number | null;
   name: string;
   code?: string | null;
   address?: string | null;
@@ -131,6 +172,9 @@ export interface Floor {
   // cascade on create; edit is locked.
   building_id?: number;
   building_name?: string;
+  // 060: inherited from the building (NULL when the building has no block).
+  block_id?: number | null;
+  block_name?: string | null;
   name: string;
   level_number?: number;
   // F09 - optional floor plan image (base64 data URL or path). When set,
@@ -255,6 +299,14 @@ export interface Facility {
   status: 0 | 1;
   site_name?: string;
   floor_name?: string;
+  // 061: set when the row was synced from Embassy (source_ref = Embassy
+  // location id). Site/floor then follow Embassy; the rest is editable here.
+  source_system?: string | null;
+  source_ref?: number | null;
+  source_name?: string | null;
+  // Who takes bookings for the room: 'fms' (here), 'embassy' (there — the
+  // row is masters-only and never bookable in FMS), null = hand-made.
+  booking_owner?: 'embassy' | 'fms' | null;
   // Derived from the parent site's organisation (facilities don't have an
   // organisation_id column of their own). Masters list uses this to show
   // the Organisation column alongside Site / Floor.
@@ -338,6 +390,9 @@ export interface User {
   is_approved?: 0 | 1;
   is_approver?: 0 | 1;
   created_at?: string;
+  // 060: optional Customer the user belongs to (customer_admin scope).
+  customer_id?: number | null;
+  customer_name?: string | null;
   // Joined display fields
   department_name?: string;
   site_name?: string;
@@ -345,6 +400,7 @@ export interface User {
 
 export interface CreateUserPayload {
   username: string;
+  customer_id?: number | null;   // 060
   // Optional by design: when omitted the backend generates a random password
   // and the user sets their own via the invite email's set-password link.
   password?: string;

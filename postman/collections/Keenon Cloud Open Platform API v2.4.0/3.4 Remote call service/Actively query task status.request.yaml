@@ -1,0 +1,21 @@
+$kind: http-request
+description: |-
+  Poll the status of a call task.
+
+  **Compatibility**: T series food delivery >= v1.8.0, W series hotel >= v1.6.0.
+
+  **`taskStatus`**: 0 failed, 1 queued, 2 calling, 3 in progress, 4 completed, 5 canceled, 6 target point reached, 7 waiting.
+
+  **`errorCode`**: 300 remote call not enabled on robot, 301 robot being set up, 302 robot busy, 303 robot refused, 304 no corresponding task on robot, 305 robot cannot recognise target point, 400 manually cancelled, 401 no task record on robot, 402 unknown robot exception, 403 robot judged timeout, 500 server found no available robot, 501 task not updated for a long time, 502 robot offline, 503 robot not registered to call service.
+
+  **Also returns**: `remark`, `deviceId` (returns client_id), `taskData.remainingDistance` (m), `taskData.robotId`, `taskData.waitQueuing`, `taskData.lastUpdateTime`.
+url: "{{base_url}}/api/open/scene/v1/robot/call/task?taskNo={{taskNo}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: taskNo
+    value: "{{taskNo}}"
+    description: Required. Task Id
+settings: {}
+order: 7000

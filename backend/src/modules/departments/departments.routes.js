@@ -4,7 +4,7 @@ const ctrl = require('./departments.controller');
 const { authRequired, requireRole, tenantChecker } = require('../../middleware/auth');
 
 router.use(authRequired);
-router.use(requireRole('super_admin', 'tenant_admin', 'org_admin'));
+router.use(requireRole('super_admin', 'tenant_admin', 'org_admin', 'customer_admin'));
 router.use(tenantChecker);
 
 router.get('/',      ctrl.list);

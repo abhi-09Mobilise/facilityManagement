@@ -56,7 +56,7 @@ async function loadFacility(facilityId) {
     'SELECT id, tenant_id, site_id, name, type, capacity, offline_capacity, ' +
     '       min_advance_minutes, max_advance_days, max_per_user_per_day, ' +
     '       max_per_user_per_week, max_per_user_per_month, ' +
-    '       requires_approval, shared_booking, status, trash ' +
+    '       requires_approval, shared_booking, status, trash, booking_owner ' +
     '  FROM `facilities` WHERE id = ? LIMIT 1',
     [facilityId]
   );
@@ -391,6 +391,8 @@ exports.check = asyncHandler(async function (req, res) {
 
   const facility = await loadFacility(facilityId);
   if (!facility || facility.trash) return fail(res, 'Facility not found', 404);
+  // 061: the room's bookings live in Embassy; FMS only mirrors it.
+  if (facility.booking_owner === 'embassy') return fail(res, 'This room is booked through Embassy, not here.', 422);
   if (req.user.role !== 'super_admin' && facility.tenant_id !== req.user.tenant_id) {
     return fail(res, 'Forbidden', 403);
   }
@@ -596,6 +598,8 @@ exports.create = asyncHandler(async function (req, res) {
   const facility = await loadFacility(facilityId);
   if (!facility || facility.trash) return fail(res, 'Facility not found', 404);
   if (!facility.status)            return fail(res, 'Facility is inactive', 422);
+  // 061: the room's bookings live in Embassy; FMS only mirrors it.
+  if (facility.booking_owner === 'embassy') return fail(res, 'This room is booked through Embassy, not here.', 422);
 
   const booker = await loadBooker(req.user.id);
   if (!booker) return fail(res, 'Booker not found', 404);

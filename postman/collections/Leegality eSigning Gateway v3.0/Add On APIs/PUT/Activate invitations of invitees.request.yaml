@@ -1,0 +1,20 @@
+$kind: http-request
+description: You can use this API to reactivate expired documents within 30 days of expiry. Please note that Stamped Documents cannot be reactivated using this API.
+url: https://sandbox.leegality.com/api/v3.1/invitation/activate?signUrl=
+method: PUT
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+queryParams:
+  - key: signUrl
+    value: ""
+    description: Pass the sign URL of the inactive invitation in this parameter to activate it .
+body:
+  type: json
+  content: ""
+auth:
+  type: noauth
+order: 1000

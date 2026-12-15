@@ -1,0 +1,18 @@
+$kind: http-request
+description: |-
+  Asks the backend to command the app to report the robot's current position. **Does not** immediately return position data — `data` is simply `true`/`false`. Poll the GET variant afterwards.
+
+  **Compatibility**: W series, hotel APP >= v1.11.0.
+url: "{{base_url}}/api/open/custom/robot/position?storeId={{storeId}}&robotSn={{robotSn}}"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store Id
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Required. Robot SN
+settings: {}
+order: 2000

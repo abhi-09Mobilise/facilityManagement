@@ -1,0 +1,23 @@
+$kind: http-request
+name: POST /v1/ocr/aadhaar — Aadhaar OCR
+description: |+
+  **Cost: 5 tokens per call.**
+
+url: "{{baseUrl}}/v1/ocr/aadhaar"
+method: POST
+headers:
+  X-API-Key: "{{apiKey}}"
+  X-Environment: "{{environment}}"
+body:
+  type: formdata
+  content:
+    - type: file
+      key: documents
+      src: ""
+      description: PDF / JPG / PNG of the Aadhaar card. Up to 10 files per call.
+    - type: text
+      key: maskAadhaar
+      value: "true"
+      description: true → returns XXXX XXXX 1234. Default false.
+settings: {}
+order: 1000

@@ -2,18 +2,25 @@ import { useMemo, useState } from 'react';
 import {
   Box, Paper, Stack, Tabs, Tab, TextField, MenuItem, InputAdornment,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  Typography, Button, Chip, IconButton, Tooltip,
+  Typography, Button, Chip, IconButton, Tooltip, Rating,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import CancelIcon from '@mui/icons-material/Cancel';
+import RateReviewIcon from '@mui/icons-material/RateReview';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { BookingStatus, LiveBooking } from '@/types';
+import type { Rating as RatingValue } from '@/api/ratings.api';
 
 interface Props {
   upcoming: LiveBooking[];
   past: LiveBooking[];
   onCancel?: (booking: LiveBooking) => Promise<void> | void;
+  // Feedback action (My bookings only): when provided, completed Past-tab rows
+  // get a Rate / Edit action. `ratedMap` (booking id → existing rating) decides
+  // which. Omitting onRate keeps the table rating-free for pages that reuse it.
+  onRate?: (booking: LiveBooking) => void;
+  ratedMap?: Record<number, RatingValue | undefined>;
 }
 
 const STATUS_COLOR: Record<BookingStatus, 'warning' | 'success' | 'error' | 'default' | 'info'> = {
@@ -39,7 +46,7 @@ function fmt(s?: string) {
  * approver name + email (truncated) so the user can see who's holding up
  * their booking without opening the detail page.
  */
-export default function BookingsTable({ upcoming, past, onCancel }: Props) {
+export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedMap }: Props) {
   const [tab, setTab] = useState<0 | 1>(0);
   const [search, setSearch] = useState('');
   const [facility, setFacility] = useState('');
@@ -152,13 +159,36 @@ export default function BookingsTable({ upcoming, past, onCancel }: Props) {
                   </Stack>
                 </TableCell>
                 <TableCell align="right">
-                  {onCancel && canCancel(b) && (
-                    <Tooltip title="Cancel booking">
-                      <IconButton size="small" onClick={() => onCancel(b)}>
-                        <CancelIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  )}
+                  <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={1}>
+                    {/* Feedback: only on completed bookings (backend rejects the rest). */}
+                    {onRate && b.status === 'completed' && (
+                      ratedMap?.[b.id] ? (
+                        <Tooltip title="Edit your feedback">
+                          <Stack direction="row" alignItems="center" spacing={0.5}
+                            onClick={() => onRate(b)} sx={{ cursor: 'pointer' }}>
+                            <Rating value={ratedMap[b.id]!.stars} readOnly size="small" />
+                            <Typography variant="caption" color="primary" sx={{ fontWeight: 600 }}>Edit</Typography>
+                          </Stack>
+                        </Tooltip>
+                      ) : (
+                        <Tooltip title="Leave feedback">
+                          <Button size="small" variant="outlined"
+                            startIcon={<RateReviewIcon fontSize="small" />} onClick={() => onRate(b)}>
+                            Rate
+                          </Button>
+                        </Tooltip>
+                      )
+                    )}
+                    {/* Cancel only on the Upcoming tab — a past booking has
+                        already ended, and the backend refuses to cancel it. */}
+                    {tab === 0 && onCancel && canCancel(b) && (
+                      <Tooltip title="Cancel booking">
+                        <IconButton size="small" onClick={() => onCancel(b)}>
+                          <CancelIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                  </Stack>
                 </TableCell>
               </TableRow>
             ))}

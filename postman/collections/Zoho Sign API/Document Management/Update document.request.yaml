@@ -1,0 +1,43 @@
+$kind: http-request
+description: This will help you to update an existing document.
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id"
+method: PUT
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  Request_Id: ""
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+        	"requests":
+        	{
+        		"request_name":"",
+        		"actions":[
+        		{
+        			"action_type":"",
+        			"action_id":"",
+        			"private_notes":"",
+        			"signing_order":,
+        			"verify_recipient":,
+                   "recipient_name":"",
+        			"recipient_email":""
+        		}
+        		],
+        		"notes":"",
+        		"expiration_days": ,
+        		"is_sequential": ,
+        		"email_reminders": ,
+        		"reminder_period": ,
+        		"validity": 
+        	}
+        }
+      description: Enter document values in appropriate key
+settings: {}
+examples: ./.resources/Update document.resources/examples
+order: 2000

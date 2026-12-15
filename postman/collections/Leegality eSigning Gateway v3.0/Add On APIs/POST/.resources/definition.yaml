@@ -1,0 +1,16 @@
+$kind: collection
+description: |-
+  1. To reactivate expired documents within 30 days of expiry.
+      
+  2. To resend notification with respect to a specific signing URL.
+      
+  3. Before using the API to mark a document as completed, it is important to note that  
+      the document must not have any active invitations. To ensure this, please make use  
+      of the DELETE API to remove any active invitations.
+      
+  4. eSign sign invitations configured with the sign type "Docsigner". This API is restricted  
+      to esigning using Docsigners saved on Leegality's server. Note that this API cannot  
+      be used to eSign invitations configured using "Automated Docsigners".A prerequisite  
+      to using this API is that you have already created an active eSign invitation using our  
+      POST API for creating an eSign request.
+order: 2000

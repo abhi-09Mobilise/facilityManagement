@@ -1,0 +1,28 @@
+$kind: http-request
+description: |-
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | page | int | no | Page number, default 1 |
+  | size | int | no | Items per page, default 10 |
+  | templateName | string | no | Fuzzy match |
+  | templateId | int | no | Template ID |
+
+  **Response `data[].taskTemplateVO`**: `id`, `templateName`, `icon`, `taskGroupName`, `taskDescription`, `accessUsers`, `accessRobots` (SNs, comma separated), `visibleRange`, `optionalPoints`, `isUsed` (false disabled / true enabled), `createUser`, `updateUser`, `createTime`, `updateTime`, and `taskType` (0 call, 1 loading/unloading, 2 disinfection, 3 charging, 4 return).
+url: "{{base_url}}/api/open/service/v1/task/template/list"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "page": 1,
+      "size": 10,
+      "templateName": "",
+      "templateId": null
+    }
+settings: {}
+order: 2000

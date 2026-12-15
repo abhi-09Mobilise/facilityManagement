@@ -1,0 +1,15 @@
+$kind: http-request
+description: Get the details of a particular document which tells the details of the document including the status of the document. Use the key “request_status” to check for document completion
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Request_Id
+    value: ""
+    description: Request ID of the document for which details to be fetched.
+settings: {}
+order: 5000

@@ -1,0 +1,20 @@
+{
+  "name": "sodexo-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reads the Sodexo (IFMS) MySQL and syncs its org hierarchy, employees and pantry aggregates into the Facility Management database. Sibling of embassy-pantry-bridge for the Sodexo source.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "pull:users": "node scripts/pull_users.js",
+    "pull:pantry": "node scripts/pull_pantry.js",
+    "preview:users": "node scripts/preview_users.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0"
+  }
+}

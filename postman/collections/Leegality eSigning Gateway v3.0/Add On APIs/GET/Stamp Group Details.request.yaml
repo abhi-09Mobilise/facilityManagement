@@ -1,0 +1,10 @@
+$kind: http-request
+url: https://sandbox.leegality.com/api/v3.0/series/groups/list
+method: GET
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+auth:
+  type: noauth
+order: 3000

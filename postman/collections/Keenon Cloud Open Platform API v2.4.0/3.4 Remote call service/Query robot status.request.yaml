@@ -1,0 +1,17 @@
+$kind: http-request
+description: |-
+  **Compatibility**: T series food delivery >= v1.8.0, W series hotel >= v1.6.0.
+
+  **Response**: `robotId`, `onlineStatus` (bool), `robotName`, `canBeCalled` (bool), `chargeStatus` (1 charging / -1 discharging), `power`, `sceneCode`, `sceneName`.
+
+  If `canBeCalled` is always false: check robot network, that remote call is enabled in the robot app, that the robot is idle, and the APP version.
+url: "{{base_url}}/api/open/scene/v1/robot/status?robotId={{robotId}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: robotId
+    value: "{{robotId}}"
+    description: Required. Robot unique ID
+settings: {}
+order: 3000

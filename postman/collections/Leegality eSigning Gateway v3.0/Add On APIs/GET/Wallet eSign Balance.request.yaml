@@ -1,0 +1,10 @@
+$kind: http-request
+url: ""
+method: GET
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+auth:
+  type: noauth
+order: 6000

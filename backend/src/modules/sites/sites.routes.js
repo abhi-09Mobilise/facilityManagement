@@ -5,7 +5,7 @@ const { authRequired, requireRole,tenantChecker } = require('../../middleware/au
 router.use(authRequired);
 // org_admin can list/get/create/update sites within their own org; delete stays
 // tenant-admin-only so an org_admin can't wipe out live infrastructure.
-router.use(requireRole('super_admin', 'tenant_admin', 'org_admin'));
+router.use(requireRole('super_admin', 'tenant_admin', 'org_admin', 'customer_admin'));
 router.use(tenantChecker);
 router.get('/',        ctrl.list);
 router.post('/',       ctrl.create);

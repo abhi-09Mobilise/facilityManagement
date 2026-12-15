@@ -1,0 +1,5 @@
+$kind: collection
+description: |-
+  Apart from creating an eSigning request and fetching documents, you can use  
+  Leegality’s APIs to perform a myriad of tasks.
+order: 2000

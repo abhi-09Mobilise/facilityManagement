@@ -1,0 +1,22 @@
+$kind: http-request
+description: |-
+  Turns the outbound-call feature on or off. When off, the robot no longer performs text messages, internal calls, or external SMS/voice calls in remote call and remote dispatch modes.
+
+  **Response `data`**: boolean — true on, false off (default true).
+
+  **Compatibility**: W series, hotel APP >= v1.12.0.
+
+  _Note: the doc lists this path without the `/api/open` prefix._
+url: "{{base_url}}/custom/robot/call/config/:storeId/:robotSn"
+method: PUT
+headers:
+  Authorization: bearer {{access_token}}
+pathVariables:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Store Id
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Robot SN
+settings: {}
+order: 5000

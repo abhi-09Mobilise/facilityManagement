@@ -1,0 +1,19 @@
+$kind: http-request
+description: |-
+  A POST call has to made to this API with name, email ID and/or Phone Number of the user(s). A Published Workflow Profile ID needs to be passed in order to successfully create an eSigning request.
+
+  If you're using a PDF Type Workflow you can pass a PDF file encoded in Base64 format. If you're using a Template Type Workflow and have fillable fields, you can pass the fields under the fields parameter as available on your dashboard. On successful request creation, you get an ID & eSigning URL in response.
+url: https://sandbox.leegality.com/api/v3.0/sign/request
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+body:
+  type: json
+  content: // Download the JSON payload from Leegality's dashboard after creating a workflow and paste here
+auth:
+  type: noauth
+order: 1000

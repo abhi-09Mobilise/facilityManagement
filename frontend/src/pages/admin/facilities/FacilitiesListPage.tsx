@@ -193,6 +193,14 @@ export default function FacilitiesListPage() {
     },
     { field: 'site_name', headerName: 'Site', width: 150 },
     { field: 'floor_name', headerName: 'Floor', width: 130 },
+    {
+      // 061: rows synced from Embassy, and where their bookings live.
+      field: 'booking_owner', headerName: 'Source', width: 200, sortable: false,
+      renderCell: (p) => p.row.source_system
+        ? <Chip size="small" variant="outlined" color={p.row.booking_owner === 'fms' ? 'info' : 'default'}
+            label={p.row.booking_owner === 'fms' ? 'Embassy · booking: FMS' : 'Embassy · booking: Embassy'} />
+        : <span>—</span>,
+    },
     { field: 'capacity', headerName: 'Capacity', width: 90 },
     {
       field: 'requires_approval', headerName: 'Approval', width: 110,
@@ -350,6 +358,7 @@ export default function FacilitiesListPage() {
         onPageChange={(p, ps) => { setPage(p); setPageSize(ps); }}
         onEdit={(row) => navigate(`${editBase}/${row.id}`)}
         onDelete={async (row) => { await facilitiesApi.remove(row.id); load(); }}
+        canDelete={(row) => !row.source_system}
       />
 
       <FacilityQrDialog

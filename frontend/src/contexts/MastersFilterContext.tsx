@@ -8,10 +8,11 @@
 //     picked scope. Persisted under key 'fm.mastersFilter'.
 //   - reset() clears everything at once.
 //
-// Note: organisationId used to live here too. It's since been promoted to
-// TenantScopeContext because the navbar owns it and pages outside the
-// masters shell (Dashboard, etc.) also need it. Anything that used to read
-// filter.organisationId now reads useTenantScope().organisationId.
+// Note: organisationId AND customerId used to live here too. Both have been
+// promoted to TenantScopeContext because the navbar owns them and pages
+// outside the masters shell (Dashboard, etc.) also need them. Anything that
+// used to read filter.organisationId / filter.customerId now reads
+// useTenantScope().organisationId / .customerId.
 
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useState,
@@ -21,10 +22,12 @@ import {
 const STORAGE_KEY = 'fm.mastersFilter';
 
 export interface MastersFilter {
-  siteId: number | null;
+  siteId: number | null;       // 060: customer now lives in TenantScopeContext
+  blockId: number | null;      // 060: between site and building
   buildingId: number | null;
   floorId: number | null;
   setSiteId: (id: number | null) => void;
+  setBlockId: (id: number | null) => void;
   setBuildingId: (id: number | null) => void;
   setFloorId: (id: number | null) => void;
   reset: () => void;
@@ -32,12 +35,14 @@ export interface MastersFilter {
 
 interface Persisted {
   siteId: number | null;
+  blockId: number | null;
   buildingId: number | null;
   floorId: number | null;
 }
 
 const EMPTY: Persisted = {
   siteId: null,
+  blockId: null,
   buildingId: null,
   floorId: null,
 };
@@ -50,6 +55,7 @@ function loadPersisted(): Persisted {
     const parsed = JSON.parse(raw) as Partial<Persisted>;
     return {
       siteId:     typeof parsed.siteId     === 'number' ? parsed.siteId     : null,
+      blockId:    typeof parsed.blockId    === 'number' ? parsed.blockId    : null,
       buildingId: typeof parsed.buildingId === 'number' ? parsed.buildingId : null,
       floorId:    typeof parsed.floorId    === 'number' ? parsed.floorId    : null,
     };
@@ -75,8 +81,13 @@ export function MastersFilterProvider({ children }: { children: ReactNode }): JS
   useEffect(() => { persist(state); }, [state]);
 
   const setSiteId = useCallback((id: number | null) => {
-    // Cascade: changing site clears building + floor.
-    setState((prev) => ({ ...prev, siteId: id, buildingId: null, floorId: null }));
+    // Cascade: changing site clears block + building + floor.
+    setState((prev) => ({ ...prev, siteId: id, blockId: null, buildingId: null, floorId: null }));
+  }, []);
+
+  const setBlockId = useCallback((id: number | null) => {
+    // Cascade: changing block clears building + floor.
+    setState((prev) => ({ ...prev, blockId: id, buildingId: null, floorId: null }));
   }, []);
 
   const setBuildingId = useCallback((id: number | null) => {
@@ -92,13 +103,15 @@ export function MastersFilterProvider({ children }: { children: ReactNode }): JS
 
   const value = useMemo<MastersFilter>(() => ({
     siteId:     state.siteId,
+    blockId:    state.blockId,
     buildingId: state.buildingId,
     floorId:    state.floorId,
     setSiteId,
+    setBlockId,
     setBuildingId,
     setFloorId,
     reset,
-  }), [state, setSiteId, setBuildingId, setFloorId, reset]);
+  }), [state, setSiteId, setBlockId, setBuildingId, setFloorId, reset]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -118,9 +131,11 @@ export function useMastersFilterOptional(): MastersFilter & { mounted: boolean }
   if (!ctx) {
     return {
       siteId:     null,
+      blockId:    null,
       buildingId: null,
       floorId:    null,
       setSiteId:      () => {},
+      setBlockId:     () => {},
       setBuildingId:  () => {},
       setFloorId:     () => {},
       reset:          () => {},

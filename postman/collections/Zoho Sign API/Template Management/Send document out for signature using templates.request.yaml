@@ -1,0 +1,45 @@
+$kind: http-request
+description: In order to use the template, the recipient details need to be given. In previous call the actions array contains number of recipients. It may or may not have an email address. When using the template, the actions need to be sent along with email id and name for all. Number of actions cannot be changed. In case there are document fields to be filled (document_fields array) then the value for those also needs to be filled. If the “is_mandatory” is true for a field then it must have a value. Else value need not be sent.
+url: "{{SIGN_URL}}/api/v1/templates/:Template_Id/createdocument"
+method: POST
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Template_Id
+    value: ""
+    description: Template_id of which template's document to be sent out for signature
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+            "templates": {
+                "field_data" : {
+                    "field_text_data" : {},
+                    "field_boolean_data" : {},
+                    "field_date_data" : {}
+                },
+                "actions": [
+                    {
+                        "action_type" : "" ,
+                        "recipient_email" : "" ,
+                        "recipient_name" : "" ,
+                        "action_id" : "" ,
+                        "verify_recipient" : "" ,
+                        "role" : ""
+                    }
+                ],
+                "notes" : ""
+            }
+        }
+      description: Enter the values to the keys appropriately.
+    - key: is_quicksend
+      value: ""
+      description: Quick send criteria [true/false]
+settings: {}
+examples: ./.resources/Send document out for signature using templates.resources/examples
+order: 5000

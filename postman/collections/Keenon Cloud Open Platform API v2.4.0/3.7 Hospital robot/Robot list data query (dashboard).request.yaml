@@ -1,0 +1,15 @@
+$kind: http-request
+description: |-
+  Fleet runtime dashboard. No body parameters.
+
+  **Response `data`**: `totalNum`, `todayReceiveTask`, and `statistics[]` with `robotModel`, `numOfRobotModel`, `idle`, `busy`, `error`, `offline`, and `robotList[]` (`robotName`, `battery`, `position`, `callStatus` 0 disabled / 1 available / 2 temporarily unavailable, `isOnline` 0 offline / 1 online).
+url: "{{base_url}}/api/open/service/v1/data/robot/runtime/dashboard"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+settings: {}
+order: 1000

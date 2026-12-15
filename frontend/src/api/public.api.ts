@@ -129,6 +129,11 @@ export const publicApi = {
       };
     }>(`/public/ratings/${encodeURIComponent(token)}`, { validateStatus: () => true })
       .then((r) => r.data),
+  // Quick-tag suggestions for the email rate page (scoped by the token's booking).
+  ratingTags: (token: string, q = '', limit = 12) =>
+    pub.get<{ status: boolean; data?: { tag: string; count: number }[] }>(
+      `/public/ratings/${encodeURIComponent(token)}/tags`, { params: { q, limit }, validateStatus: () => true }
+    ).then((r) => r.data),
   submitRating: (token: string, payload: { stars: number; comment?: string; tags?: string[] }) =>
     pub.post<{ status: boolean; msg?: string }>(
       `/public/ratings/${encodeURIComponent(token)}`, payload, { validateStatus: () => true }

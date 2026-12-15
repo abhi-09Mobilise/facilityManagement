@@ -1,0 +1,15 @@
+$kind: http-request
+description: |-
+  Real-time status for both remote and local (robot-initiated) delivery tasks. `taskNo` is sent as a query parameter per the doc.
+
+  **Response**: `bizType` (`RobotTaskState`), `clientId`, `data` with `robotSn`, `taskNo`, `taskType` (0 non-task, 1 meal delivery, 2 multi-point, 3 remote task, 4 remote tray return, 5 snack, 6 loop tray return, 7 to dishwashing area, 8 welcoming, 9 greeting, 10 return to base, 11 charging, 12 charging & return, 13 direct-to-point), `taskState` (0 failed, 1 queuing, 2 calling, 3 in task, 4 completed, 5 cancelled), `taskNoType` (1 remote task, 2 local task), `errorCode`, and `subTaskInfoList[]` with `uuid`, `pointId`, `pointName`, `type` (1 target point, 2 dishwashing area, 3 serving area, 4 replacement point), `taskState` (1 waiting, 2 in progress, 3 paused, 4 arrived, 5 early meal collection, 6 cancelled, 7 anomaly), `taskDistance` (m).
+url: "{{base_url}}/api/open/scene/v1/robot/task/info?taskNo={{taskNo}}"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: taskNo
+    value: "{{taskNo}}"
+    description: Required. Task ID of a local or remote task
+settings: {}
+order: 9000

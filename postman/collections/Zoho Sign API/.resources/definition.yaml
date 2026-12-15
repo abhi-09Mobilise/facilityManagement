@@ -1,0 +1,98 @@
+$kind: collection
+description: |-
+  Zoho Sign APIs provides the option for users to perform document management, and template management operations directly, without accessing Zoho Sign’s web interface using our REST APIs.
+
+  You may also check out our [API Documentation.](https://www.zoho.com/sign/api/)
+
+  <video src="https://youtube.com/embed/ROwDvB0xRUw" alt="An introduction to Zoho Sign APIs" width="340" height="199"></video>
+
+  <video src="https://youtube.com/embed/JeUUg98kap0" width="340"></video>
+
+  <video src="https://youtube.com/embed/DG_uCYegCxo" width="340"></video>
+
+  # Getting Started
+
+  ## Step 1 - Registering a Client and generating code
+
+  1) Register on the Zoho Developer Console and generate a client - visit [API Console](https://api-console.zoho.com/)
+
+  2) Click Add client and choose Client type as "Self client".
+
+  3) Click Create and you will get a Client ID and Client secret.
+
+  4) Under the "Generate code" tab provide the scopes of Zoho Sign - "ZohoSign.documents.ALL,ZohoSign.templates.ALL" and click Create.
+
+  ## Step 2 - Generating Refresh token
+
+  1) Generate refresh token by visiting [here](https://sign.zoho.com/zs#/devspace/deployment).
+
+  2) Enter your Client Id and Client Secret and the code generated in step 1.
+
+  3) Now click generate refresh token and your refresh token would've been generated.
+
+  ## Step 3 - Generating Access token
+
+  1) In Postman, Zoho Sign API collection add Client Id, Client Secret and Refresh Token as a current value in appropriate collection variable.
+
+  2) After this, Access token will be generated automatically while invoking any of the API requests in the collection.
+
+  3) Access token generated is valid for 1 hour and it gets auto-generated when it gets expired.
+variables:
+  CLIENT_ID: ""
+  CLIENT_SECRET: ""
+  REFRESH_TOKEN: ""
+  ACCOUNT_URL: https://accounts.zoho.com/oauth/v2/token
+  SIGN_URL: https://sign.zoho.com
+  ACCESS_TOKEN: ""
+  OAUTH_TIMESTAMP: ""
+  EXPIRES_IN_TIME: "3600000"
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      var tokenDate = 0;
+      var tokenTimestamp = pm.collectionVariables.get("OAUTH_TIMESTAMP");
+      if(tokenTimestamp){
+        tokenDate = Date.parse(tokenTimestamp);
+      }
+      var expiresInTime = pm.collectionVariables.get("EXPIRES_IN_TIME");
+      if(!expiresInTime){
+          expiresInTime = 3600000; 
+      }
+      var URL = null;
+      if(pm.environment.get("ACCOUNTS_URL"))
+      {
+          URL = pm.environment.get("ACCOUNTS_URL")+"?refresh_token="+pm.collectionVariables.get("REFRESH_TOKEN")+"&client_id="+pm.collectionVariables.get("CLIENT_ID")+"&client_secret="+pm.collectionVariables.get("CLIENT_SECRET")+"&grant_type=refresh_token";
+      }
+      else
+      {
+          URL = pm.collectionVariables.get("ACCOUNT_URL")+"?refresh_token="+pm.collectionVariables.get("REFRESH_TOKEN")+"&client_id="+pm.collectionVariables.get("CLIENT_ID")+"&client_secret="+pm.collectionVariables.get("CLIENT_SECRET")+"&grant_type=refresh_token";
+      }
+      if(((new Date() - tokenDate) >= expiresInTime) || !(pm.collectionVariables.get("ACCESS_TOKEN"))) 
+      {
+         pm.sendRequest({
+             url: URL,
+             method: 'POST',
+             header: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json;',
+             },
+        }, function (err, res) {
+              pm.collectionVariables.set("ACCESS_TOKEN", res.json().access_token);
+              pm.collectionVariables.set("OAUTH_TIMESTAMP", new Date());
+              
+              if(res.json().expires_in){
+                  expiresInTime = res.json().expires_in * 1000;
+              }
+              pm.collectionVariables.set("EXPIRES_IN_TIME", expiresInTime);
+        });
+      }
+    language: text/javascript
+auth:
+  - id: f485b55a-1556-445f-997a-bdd388798ec7
+    type: oauth2
+    name: oauth2 auth
+    credentials:
+      headerPrefix: Zoho-oauthtoken
+      tokenType: ""
+      addTokenTo: header
+      accessToken: "{{ACCESS_TOKEN}}"

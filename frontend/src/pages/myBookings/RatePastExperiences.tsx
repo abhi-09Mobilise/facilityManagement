@@ -12,24 +12,20 @@
 //   • Future: email-triggered flow lands on /rate/:token, this section
 //     is the in-app fallback for users who come back without the email.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Star, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ratingsApi, type Rating } from '@/api/ratings.api';
+import type { Rating } from '@/api/ratings.api';
 import type { LiveBooking } from '@/types';
-import RateBookingModal from './RateBookingModal';
 
 interface Props {
-  bookings: LiveBooking[]; // all of the user's bookings (from MyBookingsPage)
+  bookings: LiveBooking[];              // all of the user's bookings (from MyBookingsPage)
+  ratedMap: Record<number, Rating>;     // booking id → existing rating (owned by the page)
+  loadingRated: boolean;                // true while the page is fetching ratedMap
+  onOpen: (bookingId: number) => void;  // open the shared rate modal for a booking
 }
 
-export default function RatePastExperiences({ bookings }: Props) {
-  // Keep track of which bookings this user has already rated so the row
-  // can show "✓ Rated" vs "Rate" without a separate flag on LiveBooking.
-  const [ratedMap, setRatedMap] = useState<Record<number, Rating>>({});
-  const [loadingRated, setLoadingRated] = useState(true);
-  const [activeBookingId, setActiveBookingId] = useState<number | null>(null);
-
+export default function RatePastExperiences({ bookings, ratedMap, loadingRated, onOpen }: Props) {
   // Eligible = status 'completed' AND end_at in the past. Backend
   // enforces this too; the filter here just hides irrelevant rows up front.
   const eligible = useMemo(() => {
@@ -48,28 +44,6 @@ export default function RatePastExperiences({ bookings }: Props) {
       });
   }, [bookings]);
 
-  // Fetch existing ratings for the eligible bookings up front. Avoids
-  // flashing "Rate" buttons for rows that are actually already rated.
-  useEffect(() => {
-    if (eligible.length === 0) { setLoadingRated(false); return; }
-    let alive = true;
-    setLoadingRated(true);
-    Promise.allSettled(
-      eligible.map((b) => ratingsApi.mineForBooking(b.id))
-    ).then((results) => {
-      if (!alive) return;
-      const map: Record<number, Rating> = {};
-      results.forEach((r, i) => {
-        if (r.status === 'fulfilled' && r.value.status && r.value.data?.rating) {
-          map[eligible[i].id] = r.value.data.rating;
-        }
-      });
-      setRatedMap(map);
-      setLoadingRated(false);
-    });
-    return () => { alive = false; };
-  }, [eligible]);
-
   // Rows that still need a rating (not in ratedMap).
   const unrated = useMemo(
     () => eligible.filter((b) => !ratedMap[b.id]),
@@ -78,12 +52,7 @@ export default function RatePastExperiences({ bookings }: Props) {
 
   if (eligible.length === 0) return null;
 
-  const activeBooking = activeBookingId !== null
-    ? eligible.find((b) => b.id === activeBookingId) || null
-    : null;
-
   return (
-    <>
       <section className="mt-6 rounded-2xl border border-amber-200/60 bg-amber-50/40 p-5">
         <div className="flex items-start gap-3">
           <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -140,7 +109,7 @@ export default function RatePastExperiences({ bookings }: Props) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setActiveBookingId(b.id)}
+                        onClick={() => onOpen(b.id)}
                         className="text-xs text-emerald-700 dark:text-emerald-300 hover:underline"
                       >
                         Edit
@@ -149,7 +118,7 @@ export default function RatePastExperiences({ bookings }: Props) {
                   ) : (
                     <Button
                       size="sm"
-                      onClick={() => setActiveBookingId(b.id)}
+                      onClick={() => onOpen(b.id)}
                       className="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
                       Rate
@@ -166,20 +135,6 @@ export default function RatePastExperiences({ bookings }: Props) {
           </ul>
         )}
       </section>
-
-      {activeBooking && (
-        <RateBookingModal
-          bookingId={activeBooking.id}
-          facilityName={activeBooking.facility_name || `Facility #${activeBooking.facility_id}`}
-          slotLabel={formatSlotLabel(activeBooking.start_at, activeBooking.end_at)}
-          existing={ratedMap[activeBooking.id] ?? null}
-          onClose={() => setActiveBookingId(null)}
-          onSaved={(rating) => {
-            setRatedMap((prev) => ({ ...prev, [activeBooking.id]: rating }));
-          }}
-        />
-      )}
-    </>
   );
 }
 

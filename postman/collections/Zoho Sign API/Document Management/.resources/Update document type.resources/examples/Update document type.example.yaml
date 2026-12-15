@@ -1,0 +1,33 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/requesttypes/:RequestTypeId
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  pathVariables:
+    - key: RequestTypeId
+      value: ""
+      description: Request Type ID to which type to be updated.
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: |-
+          {
+            "request_types": {
+              "request_type_name" : "Changed type" ,
+              "request_type_description": "Newly changed"
+            }
+          }
+        description: Enter updated name and description of doc type in the keys accordingly.
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

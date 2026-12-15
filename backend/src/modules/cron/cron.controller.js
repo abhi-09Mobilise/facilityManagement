@@ -198,6 +198,15 @@ exports.aggregateOccupancy = asyncHandler(async function (req, res) {
 // The in-process interval sweeper (jobs/noShowSweeper, started in server.js)
 // already runs this every few minutes; this endpoint lets an external
 // scheduler drive it instead / as well, matching the other cron jobs.
+// POST /api/cron/sync-feedback?key=<CRON_SECRET>[&limit=25]
+// Resend facility ratings Embassy does not have the current version of
+// (utils/feedbackWebhook.sweepOnce). The in-process sweeper does the same
+// every FEEDBACK_SYNC_SWEEP_MS; this is the manual / external-cron trigger.
+exports.syncFeedback = asyncHandler(async function (req, res) {
+  const r = await require('../../utils/feedbackWebhook').sweepOnce(req.query.limit);
+  return ok(res, r, r.skipped ? 'Skipped' : 'Feedback sync run');
+});
+
 exports.releaseNoShows = asyncHandler(async function (req, res) {
   const startedAt = Date.now();
   const summary = await noShowSweeper.sweepOnce();

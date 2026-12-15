@@ -8,6 +8,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { issueToken, consumeToken, markUsed } = require('../../utils/passwordResetTokens');
 const mailer = require('../../utils/mailer');
+const config = require('../../config');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -22,6 +23,7 @@ function publicUser(u) {
     tenant_id: u.tenant_id,
     tenant_name: u.tenant_name || null,
     organisation_id: u.organisation_id || null,
+    customer_id: u.customer_id || null,
     organisation_name: u.organisation_name || null,
     department_id: u.department_id || null,
   };
@@ -40,7 +42,7 @@ exports.login = asyncHandler(async function (req, res) {
 
  
   const rows = await query(
-    'SELECT u.id, u.tenant_id, u.organisation_id, u.department_id, u.username, u.name, u.lname, u.email, u.password, u.role, ' +
+    'SELECT u.id, u.tenant_id, u.organisation_id, u.customer_id, u.department_id, u.username, u.name, u.lname, u.email, u.password, u.role, ' +
     '       u.status, u.trash, u.is_approved, u.login_attempts, u.login_clear_datetime, ' +
     '       t.name AS tenant_name, t.status AS tenant_status, ' +
     '       o.name AS organisation_name, o.status AS organisation_status ' +
@@ -176,7 +178,7 @@ exports.register = asyncHandler(async function (req, res) {
 // GET /api/auth/me
 exports.me = asyncHandler(async function (req, res) {
   const rows = await query(
-    'SELECT u.id, u.tenant_id, u.organisation_id, u.department_id, u.username, u.name, u.lname, u.email, u.mobile, u.role, u.user_img, ' +
+    'SELECT u.id, u.tenant_id, u.organisation_id, u.customer_id, u.department_id, u.username, u.name, u.lname, u.email, u.mobile, u.role, u.user_img, ' +
     '       t.name AS tenant_name, o.name AS organisation_name ' +
     '  FROM `users` u ' +
     '  LEFT JOIN `tenants` t ON t.id = u.tenant_id ' +
@@ -188,8 +190,10 @@ exports.me = asyncHandler(async function (req, res) {
   return ok(res, rows[0]);
 });
 
-// POST /api/auth/logout - JWT is stateless, parity endpoint only.
+// POST /api/auth/logout - JWT is stateless; also clears the Embassy SSO
+// session cookie (if any) so cookie-based SSO sessions truly end.
 exports.logout = function (_req, res) {
+  res.clearCookie(config.sso.cookieName, { path: '/' });
   return ok(res, null, 'Logged out');
 };
 

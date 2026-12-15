@@ -1,0 +1,14 @@
+$kind: http-request
+url: http://localhost:4000/api/v1/auth/admin/trip
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \    \"name\" : \"\",\r
+
+    \    \r
+
+    }"
+settings: {}
+order: 3000

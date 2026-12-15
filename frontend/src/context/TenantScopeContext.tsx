@@ -4,8 +4,10 @@
 // Sites, Buildings, Facilities, Floors, etc.).
 //
 // Rules:
-//   - Setting tenantId clears organisationId (cascade — an org belongs
-//     to a tenant, changing the tenant invalidates the picked org).
+//   - Setting tenantId clears organisationId AND customerId (cascade — an
+//     org belongs to a tenant and a customer to an org, so changing the
+//     tenant invalidates both).
+//   - Setting organisationId clears customerId (a customer belongs to an org).
 //   - State is mirrored into sessionStorage so a page refresh keeps the
 //     picked scope. Key: 'fm.tenantScope'.
 //   - reset() wipes both at once (used on logout).
@@ -25,17 +27,20 @@ const STORAGE_KEY = 'fm.tenantScope';
 export interface TenantScope {
   tenantId: number | null;
   organisationId: number | null;
+  customerId: number | null;
   setTenantId: (id: number | null) => void;
   setOrganisationId: (id: number | null) => void;
+  setCustomerId: (id: number | null) => void;
   reset: () => void;
 }
 
 interface Persisted {
   tenantId: number | null;
   organisationId: number | null;
+  customerId: number | null;
 }
 
-const EMPTY: Persisted = { tenantId: null, organisationId: null };
+const EMPTY: Persisted = { tenantId: null, organisationId: null, customerId: null };
 
 function loadPersisted(): Persisted {
   if (typeof window === 'undefined') return EMPTY;
@@ -46,6 +51,7 @@ function loadPersisted(): Persisted {
     return {
       tenantId:       typeof parsed.tenantId       === 'number' ? parsed.tenantId       : null,
       organisationId: typeof parsed.organisationId === 'number' ? parsed.organisationId : null,
+      customerId:     typeof parsed.customerId     === 'number' ? parsed.customerId     : null,
     };
   } catch {
     return EMPTY;
@@ -69,12 +75,17 @@ export function TenantScopeProvider({ children }: { children: ReactNode }): JSX.
   useEffect(() => { persist(state); }, [state]);
 
   const setTenantId = useCallback((id: number | null) => {
-    // Cascade: changing the tenant invalidates any picked organisation.
-    setState({ tenantId: id, organisationId: null });
+    // Cascade: changing the tenant invalidates the picked org AND customer.
+    setState({ tenantId: id, organisationId: null, customerId: null });
   }, []);
 
   const setOrganisationId = useCallback((id: number | null) => {
-    setState((prev) => ({ ...prev, organisationId: id }));
+    // Cascade: changing the org invalidates the picked customer.
+    setState((prev) => ({ ...prev, organisationId: id, customerId: null }));
+  }, []);
+
+  const setCustomerId = useCallback((id: number | null) => {
+    setState((prev) => ({ ...prev, customerId: id }));
   }, []);
 
   const reset = useCallback(() => setState(EMPTY), []);
@@ -82,10 +93,12 @@ export function TenantScopeProvider({ children }: { children: ReactNode }): JSX.
   const value = useMemo<TenantScope>(() => ({
     tenantId:        state.tenantId,
     organisationId:  state.organisationId,
+    customerId:      state.customerId,
     setTenantId,
     setOrganisationId,
+    setCustomerId,
     reset,
-  }), [state, setTenantId, setOrganisationId, reset]);
+  }), [state, setTenantId, setOrganisationId, setCustomerId, reset]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

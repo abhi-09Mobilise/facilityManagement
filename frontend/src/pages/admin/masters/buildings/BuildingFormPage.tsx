@@ -16,9 +16,10 @@ import PageHeader from '@/components/PageHeader';
 import { buildingsApi } from '@/api/buildings.api';
 import { sitesApi } from '@/api/sites.api';
 import { organisationsApi } from '@/api/organisations.api';
+import { blocksApi } from '@/api/blocks.api';
 import { useMastersFilter } from '@/contexts/MastersFilterContext';
 import { useTenantScope } from '@/context/TenantScopeContext';
-import type { Building, Organisation, Site } from '@/types';
+import type { Block, Building, Organisation, Site } from '@/types';
 
 export default function BuildingFormPage() {
   const { id } = useParams();
@@ -34,6 +35,14 @@ export default function BuildingFormPage() {
   const [orgsLoading, setOrgsLoading] = useState(false);
   const [sites, setSites] = useState<Site[]>([]);
   const [sitesLoading, setSitesLoading] = useState(false);
+  // 060: blocks of the picked site (optional parent of a building).
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  useEffect(() => {
+    if (!form.site_id) { setBlocks([]); return; }
+    blocksApi.list({ site_id: form.site_id, limit: 200 })
+      .then((r) => setBlocks(r.data?.data || []))
+      .catch(() => setBlocks([]));
+  }, [form.site_id]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving]   = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -73,14 +82,14 @@ export default function BuildingFormPage() {
       .finally(() => setSitesLoading(false));
   }, [organisationId]);
 
-  // Pre-fill site_id from the shell filter when creating a new building.
+  // Pre-fill site_id (and block_id) from the shell filter when creating.
   useEffect(() => {
     if (editing) return;
     if (filter.siteId && !form.site_id) {
-      setForm((f) => ({ ...f, site_id: filter.siteId as number }));
+      setForm((f) => ({ ...f, site_id: filter.siteId as number, block_id: filter.blockId ?? undefined }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, filter.siteId]);
+  }, [editing, filter.siteId, filter.blockId]);
 
   useEffect(() => {
     if (!editing) return;
@@ -111,6 +120,9 @@ export default function BuildingFormPage() {
         address: form.address || null,
         status: form.status ?? 1,
       };
+      // 060: optional block (sent only when picked; the backend validates it
+      // belongs to the building's site).
+      if (form.block_id) payload.block_id = form.block_id;
       if (!editing) {
         if (!organisationId) {
           setError('Please pick an organisation.');
@@ -203,6 +215,18 @@ export default function BuildingFormPage() {
                 ))}
               </TextField>
             )}
+
+            <TextField
+              select label="Block" fullWidth
+              value={form.block_id ?? ''}
+              onChange={(e) => setForm({ ...form, block_id: e.target.value === '' ? null : Number(e.target.value) })}
+              disabled={!form.site_id}
+              helperText={!form.site_id ? 'Pick a site first.'
+                : (blocks.length === 0 ? 'Optional — this site has no blocks yet (Masters → Blocks).' : 'Optional — the block this building sits in. Its floors follow it.')}
+            >
+              <MenuItem value="">— No block —</MenuItem>
+              {blocks.map((b) => <MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}
+            </TextField>
 
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               <TextField

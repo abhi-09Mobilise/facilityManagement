@@ -8,6 +8,7 @@ const { ok, created, fail } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull, assertOwnership } = require('../../utils/tenantScope');
 const { scopeOrgWhere, assertOrgScope } = require('../../utils/orgScope');
+const { scopeCustomerWhere, assertSiteCustomer } = require('../../utils/customerScope');
 const mailer = require('../../utils/mailer');
 const { tenantAdminEmails, tenantName } = require('../../utils/mailRecipients');
 
@@ -29,6 +30,15 @@ exports.list = asyncHandler(async function (req, res) {
   const buildingId = intOrNull(req.query.building_id);
   if (buildingId !== null) { where.push('f.building_id = ?'); params.push(buildingId); }
 
+  // 060: block filter + customer scoping via the parent site.
+  const blockId = intOrNull(req.query.block_id);
+  if (blockId !== null) { where.push('f.block_id = ?'); params.push(blockId); }
+  const custScope = scopeCustomerWhere(req, 's.customer_id');
+  if (custScope.sql) {
+    where.push(custScope.sql.replace(/^\s*AND\s+/, ''));
+    params.push(...custScope.params);
+  }
+
   // Org scoping — floors have no org column of their own, they inherit via
   // the parent site. scopeOrgWhere is safe to use on `s.organisation_id`.
   const orgScope = scopeOrgWhere(req, 's.organisation_id');
@@ -38,15 +48,16 @@ exports.list = asyncHandler(async function (req, res) {
   }
 
   const rows = await query(
-    'SELECT f.id, f.tenant_id, f.site_id, f.building_id, s.organisation_id, ' +
+    'SELECT f.id, f.tenant_id, f.site_id, f.block_id, f.building_id, s.organisation_id, s.customer_id, ' +
     '       f.name, f.level_number, f.layout_image_url, f.status, f.created_at, ' +
-    '       t.name AS tenant_name, s.name AS site_name, b.name AS building_name, ' +
+    '       t.name AS tenant_name, s.name AS site_name, b.name AS building_name, bl.name AS block_name, ' +
     '       o.name AS organisation_name ' +
     '  FROM `floors` f ' +
     '  LEFT JOIN `tenants`       t ON t.id = f.tenant_id ' +
     '  LEFT JOIN `sites`         s ON s.id = f.site_id ' +
     '  LEFT JOIN `organisations` o ON o.id = s.organisation_id ' +
     '  LEFT JOIN `buildings`     b ON b.id = f.building_id ' +
+    '  LEFT JOIN `blocks`        bl ON bl.id = f.block_id ' +
     ' WHERE ' + where.join(' AND ') +
     ' ORDER BY f.level_number, f.name',
     params
@@ -84,9 +95,13 @@ exports.create = asyncHandler(async function (req, res) {
     ? (b.layout_image_url.length > 2 * 1024 * 1024 ? null : b.layout_image_url)
     : null;
 
+  const cs = await assertSiteCustomer(req, site.id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
+
+  // 060: a floor inherits its block from the building (NULL when the building has none).
   const r = await execute(
-    'INSERT INTO `floors` (tenant_id, site_id, building_id, name, level_number, layout_image_url) VALUES (?, ?, ?, ?, ?, ?)',
-    [building.tenant_id, site.id, building.id, b.name, intOrNull(b.level_number), layoutImageUrl]
+    'INSERT INTO `floors` (tenant_id, site_id, block_id, building_id, name, level_number, layout_image_url) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [building.tenant_id, site.id, building.block_id || null, building.id, b.name, intOrNull(b.level_number), layoutImageUrl]
   );
 
   // Creation emails removed by product decision (Aug 2026):
@@ -112,6 +127,8 @@ exports.update = asyncHandler(async function (req, res) {
       return fail(res, 'Forbidden', 403);
     }
   }
+  const cs = await assertSiteCustomer(req, r.row.site_id);
+  if (!cs.ok) return fail(res, cs.msg, cs.status);
 
   const b = req.body || {};
 
@@ -120,6 +137,7 @@ exports.update = asyncHandler(async function (req, res) {
   // a floor across sites via the Building path is forbidden — a dedicated
   // "move floor to another site" workflow can come later if we ever need it.
   let newBuildingId = null;
+  let newBlockId = null;
   if (Object.prototype.hasOwnProperty.call(b, 'building_id') && b.building_id !== null && b.building_id !== undefined && b.building_id !== '') {
     const target = intOrNull(b.building_id);
     if (target === null) return fail(res, 'Invalid building_id', 422);
@@ -136,6 +154,7 @@ exports.update = asyncHandler(async function (req, res) {
         );
       }
       newBuildingId = target;
+      newBlockId = bOwn.row.block_id || null;   // 060: follow the new building's block
     }
   }
 
@@ -157,8 +176,8 @@ exports.update = asyncHandler(async function (req, res) {
 
   let setBuildingClause = '';
   if (newBuildingId !== null) {
-    setBuildingClause = ', building_id = ?';
-    params.push(newBuildingId);
+    setBuildingClause = ', building_id = ?, block_id = ?';
+    params.push(newBuildingId, newBlockId);
   }
 
   params.push(id);

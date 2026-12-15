@@ -1,0 +1,91 @@
+$kind: http-example
+request:
+  url: https://sign.zoho.com/api/v1/templates/:Template_Id
+  method: PUT
+  headers:
+    - key: Authorization
+      value: Zoho-oauthtoken <Oauth Token>
+      disabled: true
+      description: If Authorization is set at parent level, this may remain disabled.
+  pathVariables:
+    - key: Template_Id
+      value: ""
+      description: Template Id to which update has to be done.
+  body:
+    type: formdata
+    content:
+      - type: text
+        key: data
+        value: |-
+          {
+          	"templates":{
+          		"document_fields":[
+          	{
+          		"fields":{
+          			"text_fields":[
+          			{
+          				"field_type_id" : "238566000000000155",
+          				"field_name" : "Company",
+          				"field_label" : "Company",
+          				"document_id" : "200102020020378",
+          				"field_category" : "textfield",
+          				"is_mandatory" : true,
+          				"page_no" : 0,
+          				"x_value" : "70",
+          				"y_value":"6",
+          				"width":"16",
+          				"height":"1",
+          				"text_property":{
+          					"font":"Roboto",
+          					"font_size":11,
+          					"font_color":"000000"
+          				}
+          			}
+          			]
+          		},
+          		"document_id":"200102020020378"
+          	}
+          	]
+          		"actions":[
+          		{
+          			"action_id":"2385678905031024",
+          			"action_type":"SIGN",
+          			"signing_order":0,
+          			"recipient_name":"James",
+          			"role":"sign",
+          			"recipient_email":"abc@example.com",
+          			"recipient_phonenumber":"",
+          			"recipient_countrycode":"",
+          			"private_notes":"Sign the doc",
+          			"verify_recipient":false,
+          			"fields":{
+          				"image_fields":[
+          				{
+          					"field_type_id":"2385678543200041",
+          					"field_name":"Signature",
+          					"field_type_name":"Signature",
+          					"document_id":"200102020020378",
+          					"field_category":"image",
+          					"action_id":"2385678905031024",
+          					"is_mandatory":true,
+          					"page_no":0,
+          					"field_label":"Signature",
+          					"x_value":"20",
+          					"y_value":"47",
+          					"width":"22",
+          					"height":"2",
+          					"is_resizable":true
+          				}
+          				]
+          			}	
+          		}
+          		]
+          	}
+          }
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

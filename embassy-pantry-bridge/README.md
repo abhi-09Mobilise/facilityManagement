@@ -290,3 +290,116 @@ restart the FM backend after editing its `.env`.
 
 **Avg delivery is `null`** — no orders had `ord_status=6` + a non-zero
 `dlvrd_on` in the window. Expected on test data.
+
+---
+
+## Pantry sync (Embassy -> FM pantry tables)
+
+`src/importPantry.js` copies Embassy's pantry masters into FM's own tables so the
+FM Pantry page (and, later, the SSO pantry-ordering flow) work from `fms_db`
+without a live Embassy call per request. Requires FM migration `055`.
+
+| Embassy | FM | key (`source_system='embassy'`) |
+|---|---|---|
+| `0_org_pc_locations` where `is_pntry = 1` (a room on a floor) | `pantries` (+ `floor_id`) | `source_ref` = location id |
+| current `60_pntry_roster` + `60_pntry_roster_item` -> `60_food_item_master` | `pantry_menu_items` | `source_ref` = item_id |
+| `60_pntry_loc_map` (+ the served room's master row) | `pantry_locations` | `source_ref` = served location id (0 = every room, `is_wildcard = 1`) |
+
+Scope is the campuses (`0_org_pc`) under `EMBASSY_ORG_ID`. Parents resolve through
+the `source_ref` values the hierarchy sync wrote: a pantry room's `block_id` must
+be an imported FM site (otherwise the room is skipped and reported); its
+`floor_id` is optional. Menu items and served rooms that disappear at the source
+are set `status = 0`, not deleted. Synced pantries' menus are rewritten on every
+run, so the FM API refuses menu edits on them (409).
+
+Orders are **not** synced: the target flow creates orders in FM, sends them to
+Embassy, and receives status by webhook (separate step).
+
+### Running it
+
+```
+# part of the daily worker (EMBASSY_SYNC_ENABLED=true), after hierarchy + users
+POST /org/import?only=pantry[&dry_run=1]           # on demand
+
+# CLI (from the bridge folder)
+node src/scripts/pull_pantry.js --dry               # show what would change
+node src/scripts/pull_pantry.js                     # apply
+```
+
+## Hierarchy mapping (FM migration 060)
+
+```
+Embassy                 FM
+0_org              ->   organisations (one row per Embassy org; name = tenant name unless EMBASSY_APP_KEY lets us decrypt org_name)
+0_org_pl           ->   customers      ("Customer master")
+0_org_pc           ->   sites          ("Site" / profit center; name = pc_desc, else display name, else "Site <ext id>")
+0_org_pc_block     ->   blocks
+0_org_pc_building  ->   buildings (block_id)
+0_org_pc_floor     ->   floors (block_id)
+1_user_master      ->   users (organisation_id = the org row, customer_id from the user's pl)
+```
+
+Optional `.env`: `EMBASSY_APP_KEY=<Embassy APP_KEY>` enables decryption of Laravel-encrypted
+names (org, some sites, user name/mobile). Never log it.
+
+### Scripts
+
+```
+node src/scripts/pull_hierarchy.js [--dry]       # organisation, customers, sites, blocks, buildings, floors
+node src/scripts/pull_users.js [--dry]           # employees
+node src/scripts/pull_pantry.js [--dry]          # pantry rooms, menus, served rooms
+node src/scripts/migrate_hierarchy_060.js [--apply]
+```
+
+`migrate_hierarchy_060.js` converts a tenant ONCE from the pre-060 layout (pl -> organisations,
+block -> sites) to the 060 layout; the hierarchy sync refuses to run until that is done. Dry run by
+default; `--apply` commits a single transaction; legacy rows are soft-retired, never deleted.
+
+## Locations sync (Embassy locations -> FM facilities, FM migration 061)
+
+`src/importLocations.js` turns every non-pantry Embassy location
+(`0_org_pc_locations`, `trash = 0`, `is_pntry = 0`) of the org into an FM
+`facilities` row keyed on `(tenant_id, source_system = 'embassy', source_ref =
+location id)`. Floors and sites are resolved from the rows the hierarchy sync
+wrote (`floors.source_ref`, `sites.source_ref`).
+
+**booking_owner** (who takes bookings for the room) comes from Embassy's
+`0_org_pc_locations.is_fms_booking` ("Book via FMS ?" on Embassy's Location
+screen, default 0). While Embassy has not deployed that column yet, the bridge
+imports every room as `embassy` and reports `flagPresent: false` in its result;
+nothing becomes bookable in FM by guesswork.
+
+| Embassy `is_fms_booking` | FM `booking_owner` | FM row |
+|---|---|---|
+| 1 | `fms` | active, bookable in FM |
+| 0, or column not deployed yet | `embassy` | active and listed like any other room (bookers see it greyed "Booked via Embassy"), usable for the pantry link, never bookable in FM |
+
+**Ownership after the first insert** (what later runs may touch):
+
+| Field | Owner |
+|---|---|
+| site_id, floor_id, trash, source_name, booking_owner | sync |
+| type, capacity, image_url, layout_json, description, rules, approver, hours, public_listed | FM admin, never written again |
+| name | follows Embassy only while `name == source_name` (an admin rename wins) |
+| status | FM admin (the first insert copies Embassy's status); an owner flip never touches it |
+
+A location that disappears from Embassy (trashed, or turned into a pantry
+room) is soft-retired (`trash = 1`), never deleted, so bookings keep their FK.
+It is revived if it comes back.
+
+### Running it
+
+```
+# opt-in for the daily worker (after hierarchy + users, before pantry)
+EMBASSY_SYNC_LOCATIONS=true
+
+# on demand (any time, regardless of the flag)
+curl -X POST -H "X-Bridge-Secret: $BRIDGE_SECRET" "http://127.0.0.1:4006/org/import?only=locations&dry_run=1"
+
+# CLI (from the bridge folder)
+node src/scripts/pull_locations.js --dry    # prints the per-location plan, writes nothing
+node src/scripts/pull_locations.js          # apply
+```
+
+The stage refuses to run until FM migration `061_facilities_source_ref.sql`
+has been applied (`npm run migrate` in the FM backend).

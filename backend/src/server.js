@@ -14,6 +14,7 @@ const mailer = require('./utils/mailer');
 const checkoutSweeper = require('./jobs/checkoutSweeper'); // F02
 const noShowSweeper = require('./jobs/noShowSweeper'); // M12
 const feedbackMailer = require('./jobs/feedbackMailer'); // SpaceDesk feedback
+const feedbackSyncer = require('./jobs/feedbackSyncer'); // FM -> Embassy feedback resend
 
 const app = express();
 
@@ -95,4 +96,5 @@ app.listen(config.port, () => {
   // SpaceDesk - start the feedback-request mailer (every 10 minutes by default).
   // Set FEEDBACK_MAIL_SWEEP_MODE=log to dry-run (log would-be emails, send none).
   feedbackMailer.start(Number(process.env.FEEDBACK_MAIL_SWEEP_MS) || undefined);
+  feedbackSyncer.start(Number(process.env.FEEDBACK_SYNC_SWEEP_MS) || undefined);
 });

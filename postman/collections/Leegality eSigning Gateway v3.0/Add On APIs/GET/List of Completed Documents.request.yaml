@@ -1,0 +1,32 @@
+$kind: http-request
+url: https://sandbox.leegality.com/api/v3.0/document/details?max&offset&name&irn&folderId&startDate&endDate
+method: GET
+headers:
+  - key: X-Auth-Token
+    value: ""
+    description: Provide the authentication token obtained from the dashboard
+queryParams:
+  - key: max
+    value: null
+    description: Max records in response
+  - key: offset
+    value: null
+    description: Pass for pagination
+  - key: name
+    value: null
+    description: Filter document by name
+  - key: irn
+    value: null
+    description: Filter document by id
+  - key: folderId
+    value: null
+    description: Filter document by folder id
+  - key: startDate
+    value: null
+    description: "Filter document by start date "
+  - key: endDate
+    value: null
+    description: Filter documet by end date
+auth:
+  type: noauth
+order: 4000

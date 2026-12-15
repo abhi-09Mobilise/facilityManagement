@@ -1,0 +1,21 @@
+$kind: http-request
+description: "**Response `data.entities[]`**: `uuid` (main task ID), `storeId`, `robotSn`, `strategyType` (16 scheduled, 17 quantitative, 18 immediate), `strategyName`, `targetMapName`, `mapNameList[]`, `cleanArea`, `cleanEfficiency`, `cleanAreaTiming` (s), `cleanTiming` (s), `startTime`/`endTime` (`yyyy-mm-dd hh:mm:ss`), `appVersion`, `rosVersion`."
+url: "{{base_url}}/api/open/custom/clean/log/list?storeId={{storeId}}&robotSn={{robotSn}}&currentPage=1&pageSize=20"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store ID
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Optional. Robot SN
+  - key: currentPage
+    value: "1"
+    description: Optional. Page number, default 1
+  - key: pageSize
+    value: "20"
+    description: Optional. Page size, default 20, max 100
+settings: {}
+order: 2000

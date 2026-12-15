@@ -1,0 +1,27 @@
+$kind: http-request
+description: |-
+  **Compatibility**: W series, hotel APP >= v1.4.0.
+
+  **Response `data`**: `total`, `list[]` with `robotId`, `startTime`, `endTime`, `totalMileage` (m), `storeId`, `bizType` (0 room delivery, 1 general delivery, 2 dispatch, 3 takeaway, 4 return to origin, 5 container).
+url: "{{base_url}}/api/open/data/v1/store/task/hotel/list?storeId={{storeId}}&page=1&size=20&startTime=&endTime="
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: storeId
+    value: "{{storeId}}"
+    description: Required. Store Id
+  - key: page
+    value: "1"
+    description: Optional. Page number, default 1
+  - key: size
+    value: "20"
+    description: Optional. Page size, default 20, max 100
+  - key: startTime
+    value: ""
+    description: Optional. Timestamp in milliseconds
+  - key: endTime
+    value: ""
+    description: Optional. Timestamp in milliseconds
+settings: {}
+order: 2000

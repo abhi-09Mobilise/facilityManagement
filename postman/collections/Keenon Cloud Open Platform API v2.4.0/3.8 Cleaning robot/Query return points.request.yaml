@@ -1,0 +1,21 @@
+$kind: http-request
+description: "**Response `data`**: `robotSn`, `backPointList[]` with `backPointId`, `backPointName`, `backPointType` (e.g. `charge`)."
+url: "{{base_url}}/api/open/custom/clean/robot/strategy/back/point?robotSn={{robotSn}}"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+queryParams:
+  - key: robotSn
+    value: "{{robotSn}}"
+    description: Optional per doc. Robot SN
+scripts:
+  - type: afterResponse
+    code: |-
+      const j = pm.response.json();
+      const l = j.data && j.data.backPointList;
+      if (j.code === 610000 && l && l.length) {
+          pm.collectionVariables.set('backPointId', l[0].backPointId);
+      }
+    language: text/javascript
+settings: {}
+order: 9000

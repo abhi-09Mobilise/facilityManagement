@@ -1,0 +1,22 @@
+$kind: http-request
+description: |-
+  Returns every store associated with the `client_id`.
+
+  **Response `data[]`**: `storeId`, `storeName`, `customerName`, `brandName`, `address`, `country`, `province`.
+
+  Contact Keenon customer service to get permission for a new store.
+url: "{{base_url}}/api/open/data/v1/store/list"
+method: GET
+headers:
+  Authorization: bearer {{access_token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      // Grab the first storeId for later requests
+      const j = pm.response.json();
+      if (j.code === 610000 && j.data && j.data.length) {
+          pm.collectionVariables.set('storeId', j.data[0].storeId);
+      }
+    language: text/javascript
+settings: {}
+order: 2000

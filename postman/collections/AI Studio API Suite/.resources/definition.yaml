@@ -1,0 +1,24 @@
+$kind: collection
+description: |-
+  Public API surface for AI Studio.
+
+  **Base URL:** https://apisuite-aistudio.onmobilise.com
+
+  **Auth:** every request needs your API key in the `X-API-Key` header (or `Authorization: Bearer`). Generate one in the AI Studio portal → API Keys.
+
+  **Token billing:** each successful call deducts tokens from the matching tenant×environment balance.
+
+  This collection is generated dynamically from the live endpoint registry — re-download to refresh.
+variables:
+  baseUrl: https://apisuite-aistudio.onmobilise.com
+  apiKey: ""
+  environment: UAT
+  documentId: ""
+auth:
+  - id: 8ac1e24b-e396-4bec-bc4c-d8aebeb51393
+    type: apikey
+    name: apikey auth
+    credentials:
+      key: X-API-Key
+      value: "{{apiKey}}"
+      in: header

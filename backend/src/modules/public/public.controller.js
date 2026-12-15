@@ -14,6 +14,8 @@ const checkinWindow = require('../../utils/checkinWindow');  // M15
 const graceConfig = require('../../utils/graceConfig');      // M3 grace resolution
 const mailer = require('../../utils/mailer');               // M15 check-in/out emails
 const ratingToken = require('../../utils/ratingToken');     // email-driven feedback
+const ratingTags = require('../../utils/ratingTags');       // quick-tag suggestions / normalisation
+const feedbackWebhook = require('../../utils/feedbackWebhook'); // FM -> Embassy feedback push
 const bookingsCtrl = require('../bookings/bookings.controller'); // reuse booking engine (doc 11 kiosk)
 
 async function resolveTenant(slug) {
@@ -34,7 +36,7 @@ exports.landing = asyncHandler(async function (req, res) {
     query("SELECT COUNT(*) c FROM `sites` WHERE tenant_id = ? AND status = 1", [t.id]),
     query(
       "SELECT COUNT(*) c FROM `facilities` " +
-      " WHERE tenant_id = ? AND status = 1 AND trash = 0 AND public_listed = 1",
+      " WHERE tenant_id = ? AND status = 1 AND trash = 0 AND public_listed = 1 AND (booking_owner IS NULL OR booking_owner <> \'embassy\')",
       [t.id]
     ),
   ]);
@@ -44,7 +46,7 @@ exports.landing = asyncHandler(async function (req, res) {
     'SELECT f.id, f.name, f.type, f.capacity, f.image_url, s.name AS site_name ' +
     '  FROM `facilities` f ' +
     '  INNER JOIN `sites` s ON s.id = f.site_id ' +
-    ' WHERE f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 ' +
+    ' WHERE f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     ' ORDER BY f.id DESC LIMIT 6',
     [t.id]
   );
@@ -65,7 +67,7 @@ exports.sites = asyncHandler(async function (req, res) {
   const rows = await query(
     'SELECT s.id, s.name, s.address, ' +
     '       (SELECT COUNT(*) FROM `facilities` f ' +
-    '         WHERE f.site_id = s.id AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 ' +
+    '         WHERE f.site_id = s.id AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     '       ) AS facility_count ' +
     '  FROM `sites` s ' +
     ' WHERE s.tenant_id = ? AND s.status = 1 ' +
@@ -91,7 +93,7 @@ exports.siteFacilities = asyncHandler(async function (req, res) {
   const facilities = await query(
     'SELECT id, name, type, capacity, image_url, description ' +
     '  FROM `facilities` ' +
-    ' WHERE tenant_id = ? AND site_id = ? AND status = 1 AND trash = 0 AND public_listed = 1 ' +
+    ' WHERE tenant_id = ? AND site_id = ? AND status = 1 AND trash = 0 AND public_listed = 1 AND (booking_owner IS NULL OR booking_owner <> \'embassy\') ' +
     ' ORDER BY name',
     [t.id, siteId]
   );
@@ -111,7 +113,7 @@ exports.facility = asyncHandler(async function (req, res) {
     '  FROM `facilities` f ' +
     '  INNER JOIN `sites` s ON s.id = f.site_id ' +
     '  LEFT JOIN `floors` fl ON fl.id = f.floor_id ' +
-    ' WHERE f.id = ? AND f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 ' +
+    ' WHERE f.id = ? AND f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     ' LIMIT 1',
     [facId, t.id]
   );
@@ -397,6 +399,19 @@ exports.ratingBooking = asyncHandler(async function (req, res) {
 
 // POST /public/ratings/:token
 // Body: { stars, comment?, tags? }
+// GET /public/ratings/:token/tags?q=
+// Quick-tag suggestions for the email rate page, scoped to the booking's
+// tenant. The token is the only credential, same as the other two routes.
+exports.ratingTags = asyncHandler(async function (req, res) {
+  const check = ratingToken.verify(req.params.token);
+  if (!check.ok) return fail(res, 'Invalid or expired rating link', 400);
+  const { b: bookingId, u: userId } = check.payload;
+  const rows = await query('SELECT tenant_id FROM `bookings` WHERE id = ? AND user_id = ? LIMIT 1', [bookingId, userId]);
+  if (rows.length === 0) return notFound(res, 'Booking not found');
+  const list = await ratingTags.suggest(rows[0].tenant_id, String(req.query.q || ''), req.query.limit);
+  return ok(res, list);
+});
+
 exports.submitRating = asyncHandler(async function (req, res) {
   const check = ratingToken.verify(req.params.token);
   if (!check.ok) return fail(res, 'Invalid or expired rating link', 400);
@@ -424,9 +439,8 @@ exports.submitRating = asyncHandler(async function (req, res) {
   const comment = (typeof body.comment === 'string' && body.comment.trim())
     ? body.comment.trim().slice(0, 2000)
     : null;
-  const tagsJson = Array.isArray(body.tags) && body.tags.length > 0
-    ? JSON.stringify(body.tags.filter((t) => typeof t === 'string').slice(0, 10))
-    : null;
+  // Same normalisation as the signed-in path (utils/ratingTags.js).
+  const tagsJson = ratingTags.tagsToJson(await ratingTags.sanitizeTags(body.tags, bk.tenant_id));
 
   await query(
     'INSERT INTO `facility_ratings` ' +
@@ -435,6 +449,8 @@ exports.submitRating = asyncHandler(async function (req, res) {
     'ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment), tags = VALUES(tags)',
     [bookingId, bk.facility_id, bk.tenant_id, bk.user_id, stars, comment, tagsJson]
   );
+  const saved = await query('SELECT id FROM `facility_ratings` WHERE booking_id = ? LIMIT 1', [bookingId]);
+  if (saved.length) feedbackWebhook.notify(saved[0].id); // background push to Embassy
 
   return ok(res, { ok: true }, 'Thanks for your feedback!');
 });
@@ -582,7 +598,7 @@ exports.kioskFacilities = asyncHandler(async function (req, res) {
     '  INNER JOIN `sites`  s  ON s.id = f.site_id ' +
     '  LEFT JOIN  `floors` fl ON fl.id = f.floor_id ' +
     ' WHERE f.tenant_id = ? AND f.site_id = ? ' +
-    '   AND f.trash = 0 AND f.status = 1 ' +
+    '   AND f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     ' ORDER BY f.name',
     [tenantId, siteId]
   );
@@ -613,7 +629,7 @@ exports.kioskFacilityDetail = asyncHandler(async function (req, res) {
   if (facId === null) return fail(res, 'Invalid facility id', 400);
   const rows = await query(
     'SELECT id, name, type, capacity, layout_json FROM `facilities` ' +
-    ' WHERE id = ? AND tenant_id = ? AND trash = 0 AND status = 1 LIMIT 1',
+    ' WHERE id = ? AND tenant_id = ? AND trash = 0 AND status = 1 AND (booking_owner IS NULL OR booking_owner <> \'embassy\') LIMIT 1',
     [facId, tenantId]
   );
   if (rows.length === 0) return notFound(res, 'Facility not found');

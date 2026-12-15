@@ -1,0 +1,39 @@
+$kind: http-request
+description: |-
+  Sends an elevator-riding action to the device.
+
+  **Body**
+
+  | name | type | required | remark |
+  |---|---|---|---|
+  | action | String | yes | See the elevator riding examples |
+  | taskNo | Integer | yes | Elevator riding task ID (timestamp in seconds) |
+  | messageId | Long | yes | Timestamp |
+  | state | Integer | no | Status |
+  | code | Integer | no | Code value |
+  | data | Object | no | |
+
+  **Known actions** (from the doc's examples): `RespondElevatorGroup`, `RespondElevatorTask`, `ReturnSchedulingResult`, `ArriveWaitPointAck`, `RespondOpenDoor`.
+
+  **Compatibility**: W series hotel >= v1.15.0, C series clean >= v3.6.0.
+url: "{{base_url}}/api/open/data/v1/elevator-to-device"
+method: POST
+headers:
+  Authorization: bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "action": "RespondElevatorGroup",
+      "data": {
+        "dstId": 2,
+        "sourceFloorNum": 1,
+        "targetFloorNum": 11
+      },
+      "taskNo": 1237412342,
+      "messageId": 1569812313003,
+      "deviceName": "{{robotSn}}"
+    }
+settings: {}
+order: 8000

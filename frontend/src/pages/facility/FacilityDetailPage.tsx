@@ -179,12 +179,16 @@ export default function FacilityDetailPage() {
         const list = (fRes.data?.data || []).filter((f) => f.status);
         setFacilities(list);
         setMealTimes((mRes.data as MealTime[]) || []);
+        // Rooms booked through Embassy (061) are listed greyed-out but can
+        // never be picked here, so only bookable rooms take part in the
+        // preselection below.
+        const bookable = list.filter((f) => f.booking_owner !== 'embassy');
         // QR deep-link preselection takes precedence over the "only one
         // facility of this type" shortcut.
-        if (preselectFacilityId && list.some((f) => f.id === preselectFacilityId)) {
+        if (preselectFacilityId && bookable.some((f) => f.id === preselectFacilityId)) {
           setFacilityId(preselectFacilityId);
-        } else if (list.length === 1) {
-          setFacilityId(list[0].id);
+        } else if (bookable.length === 1) {
+          setFacilityId(bookable[0].id);
         }
       })
       .catch((e: unknown) => {
@@ -448,6 +452,8 @@ export default function FacilityDetailPage() {
 
   const typeLabel = TYPE_LABEL[facilityType];
   const location = selected ? [selected.site_name, selected.floor_name].filter(Boolean).join(' · ') : '';
+  const embassyCount = facilities.filter((f) => f.booking_owner === 'embassy').length;
+  const bookableCount = facilities.length - embassyCount;
 
   // Hint text for the time row: shows operating hours if we know them.
   const hoursHint = (() => {
@@ -503,7 +509,10 @@ export default function FacilityDetailPage() {
       <PageHeader
         title={`Book a ${typeLabel}`}
         back="/facility"
-        subtitle={`${facilities.length} ${facilities.length === 1 ? 'space' : 'spaces'} available`}
+        subtitle={
+          `${bookableCount} ${bookableCount === 1 ? 'space' : 'spaces'} available` +
+          (embassyCount ? ` · ${embassyCount} booked via Embassy` : '')
+        }
       />
 
       {facilities.length === 0 ? (
@@ -525,8 +534,9 @@ export default function FacilityDetailPage() {
             onChange={(e) => setFacilityId(Number(e.target.value))}
           >
             {facilities.map((f) => (
-              <MenuItem key={f.id} value={f.id}>
+              <MenuItem key={f.id} value={f.id} disabled={f.booking_owner === 'embassy'}>
                 {f.name} {f.site_name ? `· ${f.site_name}` : ''} {f.capacity ? `· ${f.capacity} seats` : ''}
+                {f.booking_owner === 'embassy' ? ' · Booked via Embassy' : ''}
               </MenuItem>
             ))}
           </TextField>

@@ -1,0 +1,73 @@
+$kind: http-request
+name: 1. Handshake (server -> server)
+description: |-
+  Server-to-server. Your backend sends a handshake JWT (HS256 shared secret, or RS256) in the `Authorization` header.
+
+  **Handshake JWT required claims**
+  - `iss`  = your registered issuer (defaults to the app slug)
+  - `aud`  = `fms`
+  - `email` = the user's email (or `sub` if FMS resolves you by external_id)
+  - `iat`  = now (auto-set by JWT libs)
+  - `exp`  = short, e.g. now + 120s  (FMS rejects anything older than 5 min)
+
+  **Success 200**
+  ```
+  { "status": true, "data": { "st_token": "...", "redirect_url": "https://fms.onmobilise.com/sso/<app>" }, "msg": "..." }
+  ```
+  **Errors**
+  - `404 Unknown SSO application` - slug not registered/enabled on this FMS server
+  - `401 Unauthorized` - bad/expired/stale JWT, or the user is not provisioned/active in FMS
+url: "{{base_url}}/api/sso/{{app}}"
+method: POST
+headers:
+  Authorization: Bearer {{handoff_jwt}}
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Mints the short-lived HS256 handshake JWT from `shared_secret`.
+      // Set `auto_mint = false` (or leave `shared_secret` empty) to skip this
+      // and use a `handoff_jwt` you paste in yourself (e.g. RS256 from your backend).
+      const auto = pm.collectionVariables.get('auto_mint');
+      const secret = pm.collectionVariables.get('shared_secret');
+      if (auto !== 'false' && secret) {
+        const CryptoJS = require('crypto-js');
+        const b64url = (wa) => CryptoJS.enc.Base64.stringify(wa).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+        const enc = (obj) => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));
+        const now = Math.floor(Date.now() / 1000);
+        let jti;
+        try { jti = require('uuid').v4(); } catch (e) { jti = String(now) + Math.random().toString(16).slice(2); }
+        const header = { alg: 'HS256', typ: 'JWT' };
+        const payload = {
+          iss: pm.collectionVariables.get('issuer') || pm.collectionVariables.get('app'),
+          aud: pm.collectionVariables.get('audience') || 'fms',
+          email: pm.collectionVariables.get('user_email'),
+          iat: now,
+          exp: now + 120,
+          jti: jti
+        };
+        const extId = pm.collectionVariables.get('external_id');
+        if (extId) { payload.sub = extId; }
+        const data = enc(header) + '.' + enc(payload);
+        const sig = b64url(CryptoJS.HmacSHA256(data, secret));
+        pm.collectionVariables.set('handoff_jwt', data + '.' + sig);
+        console.log('[FMS SSO] minted handoff_jwt (valid 120s) for', payload.email);
+      } else {
+        console.log('[FMS SSO] auto_mint off / no shared_secret -> using existing handoff_jwt');
+      }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      let res = {};
+      try { res = pm.response.json(); } catch (e) {}
+      pm.test('Handshake returns 200', () => pm.response.to.have.status(200));
+      pm.test('status:true + st_token present', () => {
+        pm.expect(res.status, 'status').to.eql(true);
+        pm.expect(res.data && res.data.st_token, 'st_token').to.be.a('string');
+      });
+      if (res.data && res.data.st_token) {
+        pm.collectionVariables.set('st_token', res.data.st_token);
+        if (res.data.redirect_url) { pm.collectionVariables.set('redirect_url', res.data.redirect_url); }
+        console.log('[FMS SSO] st_token stored; redirect_url =', res.data.redirect_url);
+      }
+    language: text/javascript
+order: 1000

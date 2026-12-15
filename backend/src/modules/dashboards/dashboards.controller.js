@@ -3,6 +3,7 @@
 // GET /api/dashboards/tenant-admin
 //   Single payload powering the tenant admin dashboard:
 //     summary       - {total_facilities, occupied_now, free_now}
+//                     (061: rooms booked via Embassy are not counted as bookable)
 //     per_facility  - [{ id, name, type, capacity,
 //                        today_open_minutes, today_booked_minutes }]
 //
@@ -16,7 +17,6 @@ const { ok } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull } = require('../../utils/tenantScope');
 const config = require('../../config');
-const pantryBridge = require('../../utils/pantryBridge');
 
 function emptyPayload() {
   return {
@@ -76,7 +76,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
     '  FROM `facilities` f ' +
     '  LEFT JOIN `facility_operating_hours` oh ' +
     '    ON oh.facility_id = f.id AND oh.day_of_week = DAYOFWEEK(CURDATE()) - 1 ' +
-    ' WHERE f.trash = 0 AND f.status = 1 ' + tenantClause +
+    ' WHERE f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause +
     ' GROUP BY f.id, f.name, f.type, f.capacity ' +
     ' ORDER BY f.name ' +
     ' LIMIT ' + FACILITY_LIMIT,
@@ -149,7 +149,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
   // in scope (not just the capped list) for the same reason.
   const totalCountRow = await query(
     'SELECT COUNT(*) AS n FROM `facilities` f ' +
-    ' WHERE f.trash = 0 AND f.status = 1 ' + tenantClause,
+    ' WHERE f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause,
     tenantParams
   );
   const totalFacilities = Number((totalCountRow[0] || {}).n || 0);
@@ -160,7 +160,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
     '  INNER JOIN `facilities` f ON f.id = b.facility_id ' +
     " WHERE b.trash = 0 AND b.status IN ('approved', 'pending', 'completed') " +
     '   AND b.start_at <= NOW() AND b.end_at > NOW() ' +
-    '   AND f.trash = 0 AND f.status = 1 ' + tenantClause,
+    '   AND f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause,
     tenantParams
   );
   const occupiedNow = Number((occupiedCountRow[0] || {}).n || 0);
@@ -178,7 +178,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
     " WHERE b.trash = 0 AND b.status IN ('approved', 'pending', 'completed') " +
     "   AND b.start_at < CONCAT(DATE_ADD(CURDATE(), INTERVAL 1 DAY), ' 00:00:00') " +
     "   AND b.end_at   > CONCAT(CURDATE(), ' 00:00:00') " +
-    '   AND f.trash = 0 AND f.status = 1 ' + tenantClause,
+    '   AND f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause,
     tenantParams
   );
   const facilitiesBookedToday = Number((todayStatsRow[0] || {}).facilities_count || 0);
@@ -261,7 +261,7 @@ exports.gantt = asyncHandler(async function (req, res) {
     'SELECT f.id, f.name, f.type, f.tenant_id, t.name AS tenant_name ' +
     '  FROM `facilities` f ' +
     '  LEFT JOIN `tenants` t ON t.id = f.tenant_id ' +
-    ' WHERE f.trash = 0 AND f.status = 1 ' + tenantClause + facExtra.join('') +
+    ' WHERE f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause + facExtra.join('') +
     ' ORDER BY ' + (tenantClause ? 'f.name' : 't.name, f.name'),
     [...tenantParams, ...facExtraParams]
   );
@@ -510,23 +510,15 @@ exports.pantryOrders = asyncHandler(async function (req, res) {
     scopeParams.push(req.user.tenant_id);
   }
 
-  // Embassy bridge opt-in. If this tenant is in the EMBASSY_TENANT_MAP,
-  // proxy the whole pantry aggregation to the external bridge instead of
-  // querying FM's own tables. The bridge returns the exact FM shape so no
-  // widget-side change is needed.
+  // Embassy pantry opt-in. If this tenant is in EMBASSY_TENANT_MAP, the pantry
+  // numbers come from Embassy — but via the FM tables the bridge worker syncs
+  // nightly (embassy_pantry_daily / _item_daily, migration 055), NOT a live
+  // call. Non-mapped tenants fall through to FM's own booking-pantry data below.
   const pcId = config.bridge.tenantMap.get(effectiveTenantId);
-  if (pcId && config.bridge.pantryUrl && config.bridge.pantrySecret) {
+  if (pcId) {
     const to = parseIsoDate(req.query.to) || todayIso();
     const from = parseIsoDate(req.query.from) || isoDaysAgo(to, 30);
-    try {
-      const bridged = await pantryBridge.fetchAggregated({ pcId, from, to });
-      if (bridged) return ok(res, bridged);
-      // null → bridge call failed; fall through to local DB so the widget
-      // still renders something instead of 500ing.
-      console.warn('[pantryOrders] bridge returned null for tenant=' + effectiveTenantId + ', pc_id=' + pcId + ' — falling back to local DB');
-    } catch (err) {
-      console.warn('[pantryOrders] bridge threw for tenant=' + effectiveTenantId + ':', err && err.message, '— falling back to local DB');
-    }
+    return ok(res, await readEmbassyPantry(effectiveTenantId, pcId, from, to));
   }
 
   const siteId = intOrNull(req.query.site_id);
@@ -603,6 +595,46 @@ exports.pantryOrders = asyncHandler(async function (req, res) {
     as_of: new Date().toISOString(),
   });
 });
+
+// Reconstruct the pantry widget payload from the Embassy aggregates the bridge
+// worker synced into FM (migration 055). Pure DB read — no live Embassy call.
+// Returns the exact shape as the FM-booking path + the bridge used to.
+async function readEmbassyPantry(tenantId, pcId, from, to) {
+  const sumRows = await query(
+    'SELECT COALESCE(SUM(created),0) AS created, COALESCE(SUM(delivered),0) AS delivered, ' +
+    '       COALESCE(SUM(in_progress),0) AS in_progress, ' +
+    '       COALESCE(SUM(delivery_sum_sec),0) AS sum_sec, COALESCE(SUM(delivered_timed),0) AS timed ' +
+    '  FROM `embassy_pantry_daily` ' +
+    ' WHERE tenant_id = ? AND pc_id = ? AND `day` >= ? AND `day` <= ?',
+    [tenantId, pcId, from, to]
+  );
+  const s = sumRows[0] || {};
+  const timed = Number(s.timed || 0);
+
+  const dailyRows = await query(
+    'SELECT `day`, created AS orders FROM `embassy_pantry_daily` ' +
+    ' WHERE tenant_id = ? AND pc_id = ? AND `day` >= ? AND `day` <= ? ORDER BY `day`',
+    [tenantId, pcId, from, to]
+  );
+  const topRows = await query(
+    'SELECT item_name AS name, SUM(orders) AS orders FROM `embassy_pantry_item_daily` ' +
+    ' WHERE tenant_id = ? AND pc_id = ? AND `day` >= ? AND `day` <= ? ' +
+    ' GROUP BY item_name ORDER BY orders DESC LIMIT 4',
+    [tenantId, pcId, from, to]
+  );
+
+  return {
+    created: Number(s.created || 0),
+    delivered: Number(s.delivered || 0),
+    inProgress: Number(s.in_progress || 0),
+    avgDeliveryMin: timed > 0 ? Math.round(Number(s.sum_sec || 0) / timed / 60) : null,
+    daily: dailyRows.map(function (r) { return { day: formatDayLabel(r.day), orders: Number(r.orders) }; }),
+    topItems: topRows.map(function (r) { return { name: String(r.name), orders: Number(r.orders), color: '#f97316' }; }),
+    window: { from, to },
+    as_of: new Date().toISOString(),
+    source: 'embassy_sync',
+  };
+}
 
 function emptyPantryOrders() {
   return {
@@ -1180,15 +1212,20 @@ function computeTopTagPerFacility(tagRows) {
       perFacility.set(row.facility_id, bucket);
     }
     for (const t of tags) {
-      bucket.set(t, (bucket.get(t) || 0) + 1);
+      // Tags are free-form (utils/ratingTags.js): count case-insensitively and
+      // show the spelling seen first.
+      const key = String(t).trim().toLowerCase();
+      if (!key) continue;
+      const cur = bucket.get(key);
+      if (cur) cur.count++; else bucket.set(key, { label: String(t).trim(), count: 1 });
     }
   }
   const top = new Map();
   for (const [facilityId, bucket] of perFacility) {
     let bestTag = '';
     let bestCount = 0;
-    for (const [tag, count] of bucket) {
-      if (count > bestCount) { bestCount = count; bestTag = tag; }
+    for (const [, v] of bucket) {
+      if (v.count > bestCount) { bestCount = v.count; bestTag = v.label; }
     }
     if (bestTag) top.set(facilityId, bestTag);
   }

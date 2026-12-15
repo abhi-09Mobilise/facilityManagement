@@ -1,0 +1,48 @@
+$kind: http-request
+name: POST /v1/esign/envelope — Create eSign envelope
+description: |-
+  **Cost: 10 tokens per call.**
+
+
+
+  The Workflow Profile is configured server-side — you only need to send signers + document. The post-response script auto-captures `documentId` for the Status + Download requests.
+url: "{{baseUrl}}/v1/ongrid/pan"
+method: POST
+headers:
+  - key: X-API-Key
+    value: "{{apiKey}}"
+    disabled: false
+  - key: X-Environment
+    value: "{{environment}}"
+    disabled: false
+  - key: Content-Type
+    value: application/json
+    disabled: false
+  - key: X-Auth-Token
+    value: stub
+    disabled: true
+    description: ""
+body:
+  type: json
+  content: |2
+    
+        {"panNumber":"ABCDE1234F"}
+auth:
+  type: inherit
+  credentials:
+    id: 8ac1e24b-e396-4bec-bc4c-d8aebeb51393
+scripts:
+  - type: afterResponse
+    code: |-
+      // Auto-capture documentId for the Status / Download requests
+      if (pm.response.code === 200) {
+        const json = pm.response.json();
+        const docId = json?.data?.documentId || json?.data?.data?.documentId;
+        if (docId) {
+          pm.collectionVariables.set('documentId', docId);
+          console.log('Captured documentId →', docId);
+        }
+      }
+    language: text/javascript
+settings: {}
+order: 1000

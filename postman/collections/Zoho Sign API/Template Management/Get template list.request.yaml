@@ -1,0 +1,27 @@
+$kind: http-request
+description: This will help you to fetch the list of templates in your account.
+url: "{{SIGN_URL}}/api/v1/templates"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+            "page_context" : {
+                "row_count" : ,
+                "start_index" : ,
+                "search_columns" : {},
+                "sort_column" : "",
+                "sort_order" : ""
+            }
+        }
+      description: Sorting column criteria can either be template_name, owner_first_name or modified_time
+settings: {}
+examples: ./.resources/Get template list.resources/examples
+order: 3000

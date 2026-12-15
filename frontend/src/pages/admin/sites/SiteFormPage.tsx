@@ -12,9 +12,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '@/components/PageHeader';
 import { sitesApi } from '@/api/sites.api';
 import { organisationsApi } from '@/api/organisations.api';
+import { customersApi } from '@/api/customers.api';
 import { useTenantScope } from '@/context/TenantScopeContext';
 import { useAuth } from '@/context/AuthContext';
-import type { Organisation, Site } from '@/types';
+import type { Customer, Organisation, Site } from '@/types';
 
 export default function SiteFormPage() {
   const { id } = useParams();
@@ -26,6 +27,14 @@ export default function SiteFormPage() {
   const [form, setForm] = useState<Partial<Site>>({ status: 1 });
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [orgsLoading, setOrgsLoading] = useState(false);
+  // 060: customers of the picked organisation (optional parent of a site).
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  useEffect(() => {
+    if (!form.organisation_id) { setCustomers([]); return; }
+    customersApi.list({ limit: 200, organisation_id: form.organisation_id })
+      .then((r) => setCustomers(r.data?.data || []))
+      .catch(() => setCustomers([]));
+  }, [form.organisation_id]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -117,6 +126,17 @@ export default function SiteFormPage() {
               {organisations.map((o) => (
                 <MenuItem key={o.id} value={o.id}>{o.name}</MenuItem>
               ))}
+            </TextField>
+            <TextField
+              select label="Customer" fullWidth
+              value={form.customer_id ?? ''}
+              onChange={(e) => setForm({ ...form, customer_id: e.target.value === '' ? null : Number(e.target.value) })}
+              disabled={!form.organisation_id}
+              helperText={!form.organisation_id ? 'Pick an organisation first.'
+                : (customers.length === 0 ? 'Optional — no customers in this organisation yet (Masters → Customers).' : 'Optional — the customer this site belongs to.')}
+            >
+              <MenuItem value="">— No customer —</MenuItem>
+              {customers.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
             </TextField>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               <TextField required label="Name" fullWidth value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />

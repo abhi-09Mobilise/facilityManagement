@@ -3,7 +3,7 @@ const ctrl = require('./floors.controller');
 const { authRequired, requireRole } = require('../../middleware/auth');
 
 router.use(authRequired);
-router.use(requireRole('super_admin', 'tenant_admin', 'org_admin'));
+router.use(requireRole('super_admin', 'tenant_admin', 'org_admin', 'customer_admin'));
 
 router.get('/',        ctrl.list);
 router.post('/',       ctrl.create);

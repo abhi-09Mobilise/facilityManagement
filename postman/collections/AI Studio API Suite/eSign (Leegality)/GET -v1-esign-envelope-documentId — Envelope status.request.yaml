@@ -1,0 +1,20 @@
+$kind: http-request
+name: GET /v1/esign/envelope/:documentId — Envelope status
+description: |-
+  **Cost: 10 tokens per call.**
+
+  `documentId` is auto-populated from the Create call.
+url: "{{baseUrl}}/v1/esign/envelope/{{documentId}}?file=true&auditTrail=true"
+method: GET
+headers:
+  X-API-Key: "{{apiKey}}"
+  X-Environment: "{{environment}}"
+queryParams:
+  - key: file
+    value: "true"
+    description: Include latest PDF CDN URL (5 min)
+  - key: auditTrail
+    value: "true"
+    description: Include audit trail (COMPLETED only)
+settings: {}
+order: 2000

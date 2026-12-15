@@ -1,0 +1,59 @@
+$kind: http-request
+description: This will help you to send a document to your recipients for signature.
+url: "{{SIGN_URL}}/api/v1/requests/:Request_Id/submit"
+method: POST
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Request_Id
+    value: ""
+    description: Request ID of the document to send for signature
+body:
+  type: urlencoded
+  content:
+    - key: data
+      value: |-
+        {
+          "requests": {
+            "actions": [
+             {
+                "verify_recipient": ,
+                "action_id": "",
+                "action_type": "",
+                "private_notes": "",
+                "signing_order": ,
+                "fields": [
+                 {
+                      "field_type_name": "",
+                      "text_property":{
+        			"font":"",
+        			"font_size": ,
+        			"font_color":"",
+        			"max_field_length": ,
+        			"is_bold": ,
+        			"is_italic":
+        		},
+                      "field_category": "",
+                      "field_label": "",
+                      "is_mandatory": ,
+                      "page_no": ,
+                      "document_id": "",
+                      "field_name": "",
+                      "y_coord": ,
+                      "action_id": "",
+                      "abs_width": ,
+                      "x_coord": ,
+                      "abs_height": 
+                   }
+                   ]
+                }
+                ]
+             }
+        }
+      description: It is an Optional field. To use, enable it and enter the values appropriately.
+settings: {}
+examples: ./.resources/Send document for signature.resources/examples
+order: 3000

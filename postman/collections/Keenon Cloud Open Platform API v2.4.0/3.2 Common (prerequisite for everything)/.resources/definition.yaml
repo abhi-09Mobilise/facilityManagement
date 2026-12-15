@@ -1,0 +1,3 @@
+$kind: collection
+description: Basic token / storeId / robotId retrieval. No APP compatibility restrictions.
+order: 1000

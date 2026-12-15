@@ -1,0 +1,15 @@
+$kind: http-request
+description: Retrieves the PDF content that can be downloaded.
+url: "{{SIGN_URL}}/api/v1/requests/:Request_ID/pdf"
+method: GET
+headers:
+  - key: Authorization
+    value: Zoho-oauthtoken <Oauth Token>
+    disabled: true
+    description: If Authorization is set at parent level, this may remain disabled.
+pathVariables:
+  - key: Request_ID
+    value: ""
+    description: Request ID of the content to be downloaded
+settings: {}
+order: 7000
