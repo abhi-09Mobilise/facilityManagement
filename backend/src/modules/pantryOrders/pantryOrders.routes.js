@@ -7,6 +7,7 @@ router.use(authRequired);
 
 // Any logged-in user: where can I order, what is on the menu, my orders.
 router.get('/locations',  ctrl.locations);
+router.get('/booking',    ctrl.currentBooking);   // running booking -> preselect the room (061)
 router.get('/menu',       ctrl.menu);
 router.get('/mine',       ctrl.mine);
 router.post('/',          ctrl.create);

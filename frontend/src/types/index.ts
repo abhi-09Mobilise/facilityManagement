@@ -299,6 +299,14 @@ export interface Facility {
   status: 0 | 1;
   site_name?: string;
   floor_name?: string;
+  // 061: set when the row was synced from Embassy (source_ref = Embassy
+  // location id). Site/floor then follow Embassy; the rest is editable here.
+  source_system?: string | null;
+  source_ref?: number | null;
+  source_name?: string | null;
+  // Who takes bookings for the room: 'fms' (here), 'embassy' (there — the
+  // row is masters-only and never bookable in FMS), null = hand-made.
+  booking_owner?: 'embassy' | 'fms' | null;
   // Derived from the parent site's organisation (facilities don't have an
   // organisation_id column of their own). Masters list uses this to show
   // the Organisation column alongside Site / Floor.

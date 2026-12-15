@@ -1,10 +1,10 @@
 // Pantry ordering for Embassy users (route /pantry).
 //
-// 1. Pick the room you are in. Rooms come from the Embassy sync, so picking a
-//    room also picks the pantry that serves it. Preselection order:
-//    ?location_id=<FM id>  ->  ?loc=<Embassy room id>  ->  last used (localStorage)
-//    -> first in the list. (The SSO landing can pass ?loc= once the Embassy
-//    token's loc_id is wired through.)
+// 1. Pick the room you are in. Rooms come from the Embassy sync. A room served
+//    by several pantries shows up once, with a pantry chooser under it.
+//    Preselection order: the room of the booking running right now (061:
+//    facilities.source_ref == the Embassy room id)  ->  ?location_id=<FM id>
+//    ->  ?loc=<Embassy room id>  ->  last used (localStorage)  ->  first in the list.
 // 2. Choose quantities from that pantry's current menu and place the order.
 //    FM forwards it to Embassy; a failure keeps the order as "Failed" with a
 //    Retry button (same reference, so nothing is ordered twice).
@@ -14,14 +14,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Coffee, Loader2, MapPin, Minus, Plus, RefreshCw, RotateCcw, ShoppingBag } from 'lucide-react';
+import { CalendarCheck, Coffee, Loader2, MapPin, Minus, Plus, RefreshCw, RotateCcw, ShoppingBag } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import {
   pantryOrdersApi, ACTIVE_ORDER_STATUSES, ORDER_STATUS_LABEL,
-  type OrderableLocation, type OrderableMenuItem, type PantryOrderRecord, type PantryOrderStatus,
+  type CurrentPantryBooking, type OrderableLocation, type OrderableMenuItem, type PantryOrderRecord, type PantryOrderStatus,
 } from '@/api/pantryOrders.api';
 
 const LAST_LOCATION_KEY = 'fm_pantry_location';
@@ -54,10 +54,21 @@ function locationLabel(l: OrderableLocation): string {
   return l.name;
 }
 
-// Group rooms by site / floor for the <optgroup>s.
+// The physical room behind an entry. Embassy maps a room to each pantry that
+// serves it, so one room can arrive as several entries (one per pantry); they
+// share the Embassy room id. "Any location" entries are one per pantry.
+function placeKey(l: OrderableLocation): string {
+  return l.is_wildcard ? `w:${l.id}` : `r:${l.source_ref ?? l.name}`;
+}
+
+// Group rooms by site / floor for the <optgroup>s — one option per room.
 function groupLocations(list: OrderableLocation[]): { key: string; label: string; items: OrderableLocation[] }[] {
   const groups = new Map<string, { key: string; label: string; items: OrderableLocation[] }>();
+  const seen = new Set<string>();
   for (const l of list) {
+    const pk = placeKey(l);
+    if (seen.has(pk)) continue;
+    seen.add(pk);
     const label = [l.site_name, l.floor_name].filter(Boolean).join(' · ') || 'Other';
     if (!groups.has(label)) groups.set(label, { key: label, label, items: [] });
     groups.get(label)!.items.push(l);
@@ -86,6 +97,7 @@ export default function PantryOrderPage() {
 
   const [locations, setLocations] = useState<OrderableLocation[]>([]);
   const [locationId, setLocationId] = useState<number | null>(null);
+  const [booking, setBooking] = useState<CurrentPantryBooking | null>(null);
   const [menu, setMenu] = useState<OrderableMenuItem[]>([]);
   const [qty, setQty] = useState<Record<number, number>>({});
   const [notes, setNotes] = useState('');
@@ -104,20 +116,29 @@ export default function PantryOrderPage() {
   useEffect(() => {
     let alive = true;
     setLoadingLocations(true);
-    pantryOrdersApi.locations().then((r) => {
+    Promise.all([
+      pantryOrdersApi.locations(),
+      pantryOrdersApi.currentBooking().catch(() => ({ status: false, msg: '', data: null })),
+    ]).then(([r, bk]) => {
       if (!alive) return;
       const list = r.status ? (r.data || []) : [];
       setLocations(list);
+      const running = bk.status ? (bk.data || null) : null;
+      setBooking(running);
       if (list.length === 0) return;
 
+      const byBooking = running?.facility.source_ref ?? null;
       const byId = Number(searchParams.get('location_id'));
       const byLoc = Number(searchParams.get('loc'));
       let remembered: number | null = null;
       try { remembered = Number(localStorage.getItem(LAST_LOCATION_KEY)) || null; } catch { /* ignore */ }
 
+      // Within a room, the remembered entry wins (keeps the pantry the user used last).
+      const inRoom = (ref: number) => list.find((l) => l.id === remembered && l.source_ref === ref) || list.find((l) => l.source_ref === ref);
       const pick =
+        (byBooking && inRoom(byBooking)) ||
         (byId && list.find((l) => l.id === byId)) ||
-        (byLoc && list.find((l) => l.source_ref === byLoc)) ||
+        (byLoc && inRoom(byLoc)) ||
         (remembered && list.find((l) => l.id === remembered)) ||
         list[0];
       setLocationId(pick.id);
@@ -131,6 +152,24 @@ export default function PantryOrderPage() {
 
   const location = useMemo(() => locations.find((l) => l.id === locationId) || null, [locations, locationId]);
   const groups = useMemo(() => groupLocations(locations), [locations]);
+  // Every pantry serving the chosen room (length > 1 = let the user choose).
+  const siblings = useMemo(
+    () => (location ? locations.filter((l) => placeKey(l) === placeKey(location)) : []),
+    [locations, location],
+  );
+  // The <option> that stands for the chosen room (first entry of that room).
+  const roomOptionId = siblings.length > 0 ? siblings[0].id : (locationId ?? '');
+  const bookedHere = !!(booking && location && !location.is_wildcard && booking.facility.source_ref === location.source_ref);
+
+  function chooseRoom(optionId: number) {
+    const first = locations.find((l) => l.id === optionId);
+    if (!first) return;
+    const same = locations.filter((l) => placeKey(l) === placeKey(first));
+    let remembered: number | null = null;
+    try { remembered = Number(localStorage.getItem(LAST_LOCATION_KEY)) || null; } catch { /* ignore */ }
+    const keep = same.find((l) => l.id === remembered);
+    setLocationId((keep || first).id);
+  }
 
   // ----- menu for the chosen location -----------------------------------
   useEffect(() => {
@@ -251,8 +290,8 @@ export default function PantryOrderPage() {
               ) : (
                 <select
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                  value={locationId ?? ''}
-                  onChange={(e) => setLocationId(Number(e.target.value))}
+                  value={roomOptionId}
+                  onChange={(e) => chooseRoom(Number(e.target.value))}
                 >
                   {groups.map((g) => (
                     <optgroup key={g.key} label={g.label}>
@@ -261,7 +300,29 @@ export default function PantryOrderPage() {
                   ))}
                 </select>
               )}
-              {location && (
+              {booking && (
+                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                  <CalendarCheck className="h-3.5 w-3.5" />
+                  You're booked in <b>{booking.facility.name}</b> until {fmtTime(booking.end_at)}
+                  {bookedHere ? ' — that room is selected, the order will be linked to this booking.' : '.'}
+                </p>
+              )}
+              {location && siblings.length > 1 ? (
+                <div className="space-y-1">
+                  <div className="text-xs text-muted-foreground">This room is served by {siblings.length} pantries. Order from:</div>
+                  <div className="flex flex-wrap gap-2">
+                    {siblings.map((l) => (
+                      <Button
+                        key={l.id} type="button" size="sm"
+                        variant={l.id === locationId ? 'default' : 'outline'}
+                        onClick={() => setLocationId(l.id)}
+                      >
+                        <Coffee className="h-3.5 w-3.5 mr-1" />{l.pantry.name}{l.pantry.floor_name ? ` · ${l.pantry.floor_name}` : ''}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : location && (
                 <p className="text-xs text-muted-foreground">
                   Served by <b>{location.pantry.name}</b>{location.pantry.floor_name ? ` · ${location.pantry.floor_name}` : ''}
                 </p>

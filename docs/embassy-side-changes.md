@@ -97,3 +97,17 @@ otherwise the time of the change.
 (e.g. when the handshake starts from a QR / location page). `pc_id` is the user's
 campus when they have exactly one; with several, the one the frontend passes as
 `pc_id` (must be among theirs), else 0.
+
+## Still needed from Embassy (as of 2026-12-15)
+
+1. **Referer gate**: exempt `https://embassydev.mobilisepro.com/be/api/fms/` from the
+   server-side Referer check. FMS calls it server-to-server (no browser, no Referer);
+   today every request there gets 403, so pantry orders from FMS dev cannot reach Embassy.
+2. **`.env`**: `FMS_WEBHOOK_URL=https://fmsdev.onmobilise.com/api/webhooks/embassy/pantry-order`
+   (the secret is already there as `FMS_SSO_SECRET`). Without it, order status never
+   comes back to FMS.
+3. **Booking-owner flag** (for the locations sync, see `docs/embassy-locations-sync.md`):
+   code is written on `embassy/rohit` (backend migration + `LocationController` +
+   `WorkplaceBookingController`, Angular "Book via FMS ?" dropdown); raise the PR and
+   run `php artisan migrate`. Until it is live, the bridge imports every room as
+   `embassy`-owned, so nothing is bookable in FMS. No FMS-side change when it goes live.

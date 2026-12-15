@@ -354,3 +354,52 @@ node src/scripts/migrate_hierarchy_060.js [--apply]
 `migrate_hierarchy_060.js` converts a tenant ONCE from the pre-060 layout (pl -> organisations,
 block -> sites) to the 060 layout; the hierarchy sync refuses to run until that is done. Dry run by
 default; `--apply` commits a single transaction; legacy rows are soft-retired, never deleted.
+
+## Locations sync (Embassy locations -> FM facilities, FM migration 061)
+
+`src/importLocations.js` turns every non-pantry Embassy location
+(`0_org_pc_locations`, `trash = 0`, `is_pntry = 0`) of the org into an FM
+`facilities` row keyed on `(tenant_id, source_system = 'embassy', source_ref =
+location id)`. Floors and sites are resolved from the rows the hierarchy sync
+wrote (`floors.source_ref`, `sites.source_ref`).
+
+**booking_owner** (who takes bookings for the room) comes from Embassy's
+`0_org_pc_locations.is_fms_booking` ("Book via FMS ?" on Embassy's Location
+screen, default 0). While Embassy has not deployed that column yet, the bridge
+imports every room as `embassy` and reports `flagPresent: false` in its result;
+nothing becomes bookable in FM by guesswork.
+
+| Embassy `is_fms_booking` | FM `booking_owner` | FM row |
+|---|---|---|
+| 1 | `fms` | active, bookable in FM |
+| 0, or column not deployed yet | `embassy` | active and listed like any other room (bookers see it greyed "Booked via Embassy"), usable for the pantry link, never bookable in FM |
+
+**Ownership after the first insert** (what later runs may touch):
+
+| Field | Owner |
+|---|---|
+| site_id, floor_id, trash, source_name, booking_owner | sync |
+| type, capacity, image_url, layout_json, description, rules, approver, hours, public_listed | FM admin, never written again |
+| name | follows Embassy only while `name == source_name` (an admin rename wins) |
+| status | FM admin (the first insert copies Embassy's status); an owner flip never touches it |
+
+A location that disappears from Embassy (trashed, or turned into a pantry
+room) is soft-retired (`trash = 1`), never deleted, so bookings keep their FK.
+It is revived if it comes back.
+
+### Running it
+
+```
+# opt-in for the daily worker (after hierarchy + users, before pantry)
+EMBASSY_SYNC_LOCATIONS=true
+
+# on demand (any time, regardless of the flag)
+curl -X POST -H "X-Bridge-Secret: $BRIDGE_SECRET" "http://127.0.0.1:4006/org/import?only=locations&dry_run=1"
+
+# CLI (from the bridge folder)
+node src/scripts/pull_locations.js --dry    # prints the per-location plan, writes nothing
+node src/scripts/pull_locations.js          # apply
+```
+
+The stage refuses to run until FM migration `061_facilities_source_ref.sql`
+has been applied (`npm run migrate` in the FM backend).

@@ -450,6 +450,13 @@ export default function FacilityFormPage() {
   return (
     <Box maxWidth={960} mx="auto">
       <PageHeader title={editing ? `Edit facility #${id}` : 'New facility'} back="/admin/facilities" />
+      {editing && form.source_system && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Synced from Embassy (location #{form.source_ref}). Site and floor follow Embassy and cannot be changed here;
+          name, type, capacity, photo, layout, rules and status are yours and survive every sync.
+          {' '}Booking: <b>{form.booking_owner === 'fms' ? 'in FMS' : 'in Embassy — this room is not bookable here'}</b>.
+        </Alert>
+      )}
       <Paper sx={{ p: 3 }}>
         <form onSubmit={submit}>
           <Stack spacing={2}>
@@ -503,8 +510,8 @@ export default function FacilityFormPage() {
                 select label="Floor" sx={{ width: 260 }}
                 value={form.floor_id ?? ''}
                 onChange={(e) => setForm({ ...form, floor_id: e.target.value ? Number(e.target.value) : null })}
-                disabled={!editing && !buildingId}
-                helperText={!editing && !buildingId ? 'Pick a building first.' : undefined}
+                disabled={(!editing && !buildingId) || !!form.source_system}
+                helperText={form.source_system ? 'Managed by Embassy.' : (!editing && !buildingId ? 'Pick a building first.' : undefined)}
               >
                 <MenuItem value="">-</MenuItem>
                 {floors.map((f) => <MenuItem key={f.id} value={f.id}>{f.name}</MenuItem>)}

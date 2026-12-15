@@ -151,6 +151,35 @@ Local Embassy copy: `EMBASSY_API_URL=http://localhost/embassy-backend/public/api
   `.env` and restart `Fmsdev`. The first real order will SMS the pantry
   managers of that pantry — place it knowingly.
 
+### Local testing without Embassy (fake Embassy)
+
+`backend/scripts/fake-embassy.js` stands in for Embassy on your machine: it
+accepts the order call, answers like Embassy does, and then plays the status
+webhooks back into FMS (accepted → dispatched → delivered) so the order moves
+by itself in the UI. No Embassy server, no SMS.
+
+```
+# terminal 1 (backend folder)
+node scripts/fake-embassy.js
+
+# backend/.env (then restart the FMS backend)
+EMBASSY_API_URL=http://127.0.0.1:4097
+
+# UI: login → Pantry → pick a location → order → watch "My orders"
+```
+
+Knobs: `FAKE_EMBASSY_STEP_MS` (seconds between status steps, default 8000),
+`FAKE_EMBASSY_MODE=reject|down` to see the failure/retry path,
+`FAKE_EMBASSY_AUTOPLAY=0` to fire webhooks by hand instead:
+
+```
+curl -X POST http://127.0.0.1:4002/api/webhooks/embassy/pantry-order \
+  -H "Content-Type: application/json" -H "X-Embassy-Webhook-Secret: <EMBASSY_SHARED_SECRET>" \
+  -d '{"order_id": 90001, "status": 9}'
+```
+
+Put `EMBASSY_API_URL` back to the real value before building for a server.
+
 ## Not done yet (next steps)
 
 1. FMS SSO landing: read `loc_id` / `pc_id` from the Embassy token and send the

@@ -74,6 +74,19 @@ export interface PantryOrderRecord {
   booking: { id: number; title: string | null; facility_name: string | null; start_at: string | null; end_at: string | null } | null;
 }
 
+// The caller's approved booking running right now (null if none), with the
+// Embassy room id of its facility so the page can preselect that room.
+export interface CurrentPantryBooking {
+  id: number;
+  title: string | null;
+  start_at: string;
+  end_at: string;
+  facility: {
+    id: number; name: string; source_ref: number | null;
+    site_id: number | null; site_name: string | null; floor_id: number | null; floor_name: string | null;
+  };
+}
+
 export interface CreatePantryOrderPayload {
   location_id: number;
   items: { menu_item_id: number; quantity: number }[];
@@ -83,6 +96,9 @@ export interface CreatePantryOrderPayload {
 export const pantryOrdersApi = {
   locations() {
     return api.get<ApiEnvelope<OrderableLocation[]>>('/pantry-orders/locations').then((r) => r.data);
+  },
+  currentBooking() {
+    return api.get<ApiEnvelope<CurrentPantryBooking | null>>('/pantry-orders/booking').then((r) => r.data);
   },
   menu(locationId: number) {
     return api.get<ApiEnvelope<{ location: OrderableLocation; items: OrderableMenuItem[] }>>(

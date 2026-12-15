@@ -91,6 +91,8 @@ interface Bucket {
   type: FacilityType;
   facilities: Facility[];
   totalSeats: number;
+  // Rooms whose bookings live in Embassy (061): shown, counted apart, never bookable here.
+  embassyCount: number;
   // First facility in the bucket that has an image_url set. Used by the
   // featured card so a real photo beats the gradient placeholder when
   // available.
@@ -109,11 +111,12 @@ export default function FacilityCardGrid({ facilities, onBook }: Props) {
     for (const f of facilities) {
       if (!f.status) continue;
       if (!map.has(f.type)) {
-        map.set(f.type, { type: f.type, facilities: [], totalSeats: 0 });
+        map.set(f.type, { type: f.type, facilities: [], totalSeats: 0, embassyCount: 0 });
       }
       const b = map.get(f.type) as Bucket;
       b.facilities.push(f);
       b.totalSeats += f.capacity || 0;
+      if (f.booking_owner === 'embassy') b.embassyCount++;
       if (!b.heroImage && f.image_url) b.heroImage = f.image_url;
     }
     return Array.from(map.values()).sort((a, b) => {
@@ -299,7 +302,8 @@ function FacilityCard({
           'font-medium text-slate-700 px-2 py-0.5 border border-slate-200 shadow-sm'
         }
       >
-        {bucket.facilities.length} {bucket.facilities.length === 1 ? 'space' : 'spaces'}
+        {bucket.facilities.length - bucket.embassyCount} {bucket.facilities.length - bucket.embassyCount === 1 ? 'space' : 'spaces'}
+        {bucket.embassyCount ? ` · ${bucket.embassyCount} via Embassy` : ''}
       </span>
     </button>
   );

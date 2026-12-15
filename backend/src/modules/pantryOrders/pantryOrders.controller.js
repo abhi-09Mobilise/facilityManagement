@@ -85,6 +85,35 @@ exports.locations = asyncHandler(async function (req, res) {
   return ok(res, rows.map(shapeLocation));
 });
 
+// GET /pantry-orders/booking — the caller's approved booking running right now,
+// with its facility and that facility's Embassy room id (061), so the pantry
+// page can preselect the room the user is actually sitting in. null if none.
+exports.currentBooking = asyncHandler(async function (req, res) {
+  const rows = await query(
+    'SELECT b.id, b.title, b.start_at, b.end_at, ' +
+    '       f.id AS facility_id, f.name AS facility_name, f.source_ref AS facility_source_ref, ' +
+    '       f.site_id, s.name AS site_name, f.floor_id, fl.name AS floor_name ' +
+    '  FROM `bookings` b ' +
+    '  INNER JOIN `facilities` f ON f.id = b.facility_id ' +
+    '  LEFT JOIN `sites`  s  ON s.id  = f.site_id ' +
+    '  LEFT JOIN `floors` fl ON fl.id = f.floor_id ' +
+    " WHERE b.user_id = ? AND b.trash = 0 AND b.status = 'approved' " +
+    '   AND b.start_at <= NOW() AND b.end_at >= NOW() ' +
+    ' ORDER BY b.start_at DESC, b.id DESC LIMIT 1',
+    [req.user.id]
+  );
+  if (rows.length === 0) return ok(res, null);
+  const r = rows[0];
+  return ok(res, {
+    id: r.id, title: r.title, start_at: r.start_at, end_at: r.end_at,
+    facility: {
+      id: r.facility_id, name: r.facility_name,
+      source_ref: r.facility_source_ref == null ? null : Number(r.facility_source_ref),
+      site_id: r.site_id, site_name: r.site_name, floor_id: r.floor_id, floor_name: r.floor_name,
+    },
+  });
+});
+
 // Load one orderable location (+ its pantry) and check the caller may use it.
 async function loadLocation(req, locationId) {
   const rows = await query(LOCATION_SELECT + ' AND pl.id = ? LIMIT 1', [SRC, locationId]);
@@ -255,16 +284,19 @@ async function embassyUserIdOf(userId) {
 // to (migration 058). With several at once, prefer the one on the delivery
 // room's floor, then its site, then the most recently started. Null if none —
 // ordering without a booking is fine.
-async function runningBookingOf(userId, tenantId, siteId, floorId) {
+async function runningBookingOf(userId, tenantId, siteId, floorId, locationSourceRef) {
+  // 061: a facility synced from the very room being delivered to wins outright
+  // (facilities.source_ref = pantry_locations.source_ref = Embassy location id).
+  const ref = locationSourceRef == null ? null : Number(locationSourceRef);
   const rows = await query(
     'SELECT b.id ' +
     '  FROM `bookings` b ' +
     '  INNER JOIN `facilities` f ON f.id = b.facility_id ' +
     " WHERE b.user_id = ? AND b.tenant_id = ? AND b.trash = 0 AND b.status = 'approved' " +
     '   AND b.start_at <= NOW() AND b.end_at >= NOW() ' +
-    ' ORDER BY (f.floor_id <=> ?) DESC, (f.site_id <=> ?) DESC, b.start_at DESC, b.id DESC ' +
+    ' ORDER BY (? IS NOT NULL AND f.source_ref <=> ?) DESC, (f.floor_id <=> ?) DESC, (f.site_id <=> ?) DESC, b.start_at DESC, b.id DESC ' +
     ' LIMIT 1',
-    [userId, tenantId, floorId, siteId]
+    [userId, tenantId, ref, ref, floorId, siteId]
   );
   return rows.length ? rows[0].id : null;
 }
@@ -359,7 +391,7 @@ exports.create = asyncHandler(async function (req, res) {
   const deliveryRef = wildcard ? Number(loc.pantry_source_ref) : Number(loc.source_ref);
   const locationName = wildcard ? ('At the pantry (' + loc.pantry_name + ')') : loc.name;
 
-  const bookingId = await runningBookingOf(req.user.id, loc.tenant_id, loc.site_id, loc.floor_id);
+  const bookingId = await runningBookingOf(req.user.id, loc.tenant_id, loc.site_id, loc.floor_id, wildcard ? null : loc.source_ref);
 
   const orderId = await withTransaction(async function (conn) {
     const [r] = await conn.execute(

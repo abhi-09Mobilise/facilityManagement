@@ -36,7 +36,7 @@ exports.landing = asyncHandler(async function (req, res) {
     query("SELECT COUNT(*) c FROM `sites` WHERE tenant_id = ? AND status = 1", [t.id]),
     query(
       "SELECT COUNT(*) c FROM `facilities` " +
-      " WHERE tenant_id = ? AND status = 1 AND trash = 0 AND public_listed = 1",
+      " WHERE tenant_id = ? AND status = 1 AND trash = 0 AND public_listed = 1 AND (booking_owner IS NULL OR booking_owner <> \'embassy\')",
       [t.id]
     ),
   ]);
@@ -46,7 +46,7 @@ exports.landing = asyncHandler(async function (req, res) {
     'SELECT f.id, f.name, f.type, f.capacity, f.image_url, s.name AS site_name ' +
     '  FROM `facilities` f ' +
     '  INNER JOIN `sites` s ON s.id = f.site_id ' +
-    ' WHERE f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 ' +
+    ' WHERE f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     ' ORDER BY f.id DESC LIMIT 6',
     [t.id]
   );
@@ -67,7 +67,7 @@ exports.sites = asyncHandler(async function (req, res) {
   const rows = await query(
     'SELECT s.id, s.name, s.address, ' +
     '       (SELECT COUNT(*) FROM `facilities` f ' +
-    '         WHERE f.site_id = s.id AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 ' +
+    '         WHERE f.site_id = s.id AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     '       ) AS facility_count ' +
     '  FROM `sites` s ' +
     ' WHERE s.tenant_id = ? AND s.status = 1 ' +
@@ -93,7 +93,7 @@ exports.siteFacilities = asyncHandler(async function (req, res) {
   const facilities = await query(
     'SELECT id, name, type, capacity, image_url, description ' +
     '  FROM `facilities` ' +
-    ' WHERE tenant_id = ? AND site_id = ? AND status = 1 AND trash = 0 AND public_listed = 1 ' +
+    ' WHERE tenant_id = ? AND site_id = ? AND status = 1 AND trash = 0 AND public_listed = 1 AND (booking_owner IS NULL OR booking_owner <> \'embassy\') ' +
     ' ORDER BY name',
     [t.id, siteId]
   );
@@ -113,7 +113,7 @@ exports.facility = asyncHandler(async function (req, res) {
     '  FROM `facilities` f ' +
     '  INNER JOIN `sites` s ON s.id = f.site_id ' +
     '  LEFT JOIN `floors` fl ON fl.id = f.floor_id ' +
-    ' WHERE f.id = ? AND f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 ' +
+    ' WHERE f.id = ? AND f.tenant_id = ? AND f.status = 1 AND f.trash = 0 AND f.public_listed = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     ' LIMIT 1',
     [facId, t.id]
   );
@@ -598,7 +598,7 @@ exports.kioskFacilities = asyncHandler(async function (req, res) {
     '  INNER JOIN `sites`  s  ON s.id = f.site_id ' +
     '  LEFT JOIN  `floors` fl ON fl.id = f.floor_id ' +
     ' WHERE f.tenant_id = ? AND f.site_id = ? ' +
-    '   AND f.trash = 0 AND f.status = 1 ' +
+    '   AND f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' +
     ' ORDER BY f.name',
     [tenantId, siteId]
   );
@@ -629,7 +629,7 @@ exports.kioskFacilityDetail = asyncHandler(async function (req, res) {
   if (facId === null) return fail(res, 'Invalid facility id', 400);
   const rows = await query(
     'SELECT id, name, type, capacity, layout_json FROM `facilities` ' +
-    ' WHERE id = ? AND tenant_id = ? AND trash = 0 AND status = 1 LIMIT 1',
+    ' WHERE id = ? AND tenant_id = ? AND trash = 0 AND status = 1 AND (booking_owner IS NULL OR booking_owner <> \'embassy\') LIMIT 1',
     [facId, tenantId]
   );
   if (rows.length === 0) return notFound(res, 'Facility not found');
