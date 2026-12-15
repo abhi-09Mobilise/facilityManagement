@@ -26,7 +26,7 @@ import {
   Sparkles, UsersRound, UtensilsCrossed, CalendarCheck, FolderCheck, BookOpen,
   X, LayoutDashboard, FolderTree, ChevronDown, ChevronRight, Coffee, Network,
   Warehouse, RefreshCw, Boxes, Activity, ShieldCheck, Sun, Moon, MonitorSmartphone,
-  Briefcase, LayoutGrid,
+  Briefcase, LayoutGrid, MessageSquareText,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { RefreshProvider, useRefresh } from '@/context/RefreshContext';
@@ -67,6 +67,12 @@ const DASHBOARD: NavItem = {
 const ANALYTICS: NavItem = {
   to: '/dashboard', label: 'Analytics', icon: <Activity className="h-4 w-4" />,
   roles: ['super_admin', 'tenant_admin'],
+};
+
+// Feedback inbox — the browseable list of individual facility ratings.
+const FEEDBACK: NavItem = {
+  to: '/admin/feedback', label: 'Feedback', icon: <MessageSquareText className="h-4 w-4" />,
+  roles: ['super_admin', 'tenant_admin', 'org_admin', 'customer_admin'],
 };
 
 const PLATFORM: NavItem[] = [
@@ -284,13 +290,17 @@ function AppLayoutInner() {
   // Filter each NAV slot by role.
   const dashItem  = DASHBOARD.roles.includes(user.role) ? DASHBOARD : null;
   const analyticsItem = ANALYTICS.roles.includes(user.role) ? ANALYTICS : null;
+  const feedbackItem = FEEDBACK.roles.includes(user.role) ? FEEDBACK : null;
   const platform  = PLATFORM.filter((i) => i.roles.includes(user.role));
   const masters   = MASTERS.filter((i) => i.roles.includes(user.role));
   const booking   = BOOKING.filter((i) => i.roles.includes(user.role));
 
   const sections = useMemo<NavSection[]>(() => {
     const out: NavSection[] = [];
-    if (dashItem) out.push({ key: 'dashboard', items: analyticsItem ? [dashItem, analyticsItem] : [dashItem] });
+    // Top section: dashboards + feedback. org_admin / customer_admin have no
+    // dashboard but still get Feedback here, so it's never orphaned.
+    const topItems = [dashItem, analyticsItem, feedbackItem].filter((i): i is NavItem => i !== null);
+    if (topItems.length > 0) out.push({ key: 'dashboard', items: topItems });
     if (platform.length > 0) out.push({ key: 'platform', label: 'Platform', items: platform });
     if (masters.length > 0) out.push({
       key: 'masters',
@@ -301,7 +311,7 @@ function AppLayoutInner() {
     });
     if (booking.length > 0) out.push({ key: 'booking', label: 'Booking', items: booking });
     return out;
-  }, [dashItem, analyticsItem, platform, masters, booking]);
+  }, [dashItem, analyticsItem, feedbackItem, platform, masters, booking]);
 
   const initials = (user.name?.[0] || user.username?.[0] || 'U').toUpperCase();
 

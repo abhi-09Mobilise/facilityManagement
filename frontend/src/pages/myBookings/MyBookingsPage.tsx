@@ -17,12 +17,14 @@ import {
   Loader2, RefreshCw, CalendarDays, Clock, HourglassIcon, CheckCircle2,
 } from 'lucide-react';
 import { bookingsApi } from '@/api/bookings.api';
+import { ratingsApi, type Rating } from '@/api/ratings.api';
 import type { LiveBooking } from '@/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BookingsTable from '@/pages/facility/components/BookingsTable';
 import RatePastExperiences from './RatePastExperiences';
+import RateBookingModal from './RateBookingModal';
 
 function startOfToday(): Date {
   const d = new Date();
@@ -51,6 +53,13 @@ export default function MyBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // --- Feedback state (single source of truth for the table + the "Rate your
+  //     past experiences" section + the modal). Rating a booking anywhere
+  //     updates one map, so every surface stays in sync without a reload. ---
+  const [ratedMap, setRatedMap] = useState<Record<number, Rating>>({});
+  const [loadingRated, setLoadingRated] = useState(true);
+  const [activeBookingId, setActiveBookingId] = useState<number | null>(null);
+
   async function load() {
     setLoading(true);
     setError(null);
@@ -68,6 +77,37 @@ export default function MyBookingsPage() {
     }
   }
   useEffect(() => { load(); }, []);
+
+  // Bookings that can be rated: completed AND ended (backend enforces the same).
+  const ratable = useMemo(
+    () => bookings.filter((b) => b.status === 'completed'
+      && (parseDt(b.end_at)?.getTime() ?? Infinity) < Date.now()),
+    [bookings],
+  );
+
+  // Fetch existing ratings for ratable bookings up front so the table shows
+  // stars (not a "Rate" button) on rows the user already reviewed.
+  useEffect(() => {
+    if (ratable.length === 0) { setRatedMap({}); setLoadingRated(false); return; }
+    let alive = true;
+    setLoadingRated(true);
+    Promise.allSettled(ratable.map((b) => ratingsApi.mineForBooking(b.id))).then((results) => {
+      if (!alive) return;
+      const map: Record<number, Rating> = {};
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled' && r.value.status && r.value.data?.rating) {
+          map[ratable[i].id] = r.value.data.rating;
+        }
+      });
+      setRatedMap(map);
+      setLoadingRated(false);
+    });
+    return () => { alive = false; };
+  }, [ratable]);
+
+  const activeBooking = activeBookingId !== null
+    ? bookings.find((b) => b.id === activeBookingId) || null
+    : null;
 
   // Split upcoming vs past for the tabs in BookingsTable.
   const { upcoming, past, stats } = useMemo(() => {
@@ -161,12 +201,44 @@ export default function MyBookingsPage() {
         </div>
       ) : (
         <>
-          <BookingsTable upcoming={upcoming} past={past} onCancel={handleCancel} />
-          <RatePastExperiences bookings={bookings} />
+          <BookingsTable
+            upcoming={upcoming}
+            past={past}
+            onCancel={handleCancel}
+            onRate={(b) => setActiveBookingId(b.id)}
+            ratedMap={ratedMap}
+          />
+          <RatePastExperiences
+            bookings={bookings}
+            ratedMap={ratedMap}
+            loadingRated={loadingRated}
+            onOpen={(id) => setActiveBookingId(id)}
+          />
         </>
+      )}
+
+      {activeBooking && (
+        <RateBookingModal
+          bookingId={activeBooking.id}
+          facilityName={activeBooking.facility_name || `Facility #${activeBooking.facility_id}`}
+          slotLabel={slotLabel(activeBooking.start_at, activeBooking.end_at)}
+          existing={ratedMap[activeBooking.id] ?? null}
+          onClose={() => setActiveBookingId(null)}
+          onSaved={(rating) => setRatedMap((prev) => ({ ...prev, [activeBooking.id]: rating }))}
+        />
       )}
     </div>
   );
+}
+
+// Compact "Fri, 10 Oct 2026 · 10:00–11:00" label for the rate modal header.
+function slotLabel(startAt?: string, endAt?: string): string {
+  const s = parseDt(startAt);
+  const e = parseDt(endAt);
+  if (!s || !e) return `${startAt ?? ''} → ${endAt ?? ''}`;
+  const date = s.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${date} · ${hhmm(s)}–${hhmm(e)}`;
 }
 
 // ---- helpers ----

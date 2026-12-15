@@ -313,13 +313,14 @@ async function runImportSweep({ orgIds, tenantId, dryRun = false, only = '' }) {
   if (only !== 'users') {
     const perOrg = [];
     const totals = {
-      organisations: { inserted: 0, updated: 0 }, sites: { inserted: 0, updated: 0 },
+      organisations: { inserted: 0, updated: 0 }, customers: { inserted: 0, updated: 0 },
+      sites: { inserted: 0, updated: 0 }, blocks: { inserted: 0, updated: 0 },
       buildings: { inserted: 0, updated: 0 }, floors: { inserted: 0, updated: 0 }, skipped: 0,
     };
     for (const orgId of orgIds) {
       const r = await importHierarchy.runImport({ orgId, tenantId, dryRun });
       perOrg.push({ orgId, ...r });
-      for (const k of ['organisations', 'sites', 'buildings', 'floors']) {
+      for (const k of ['organisations', 'customers', 'sites', 'blocks', 'buildings', 'floors']) {
         totals[k].inserted += r.stats[k].inserted;
         totals[k].updated += r.stats[k].updated;
       }
@@ -397,7 +398,10 @@ function scheduleDailyFmSync() {
         const h = sweep.hierarchy.totals;
         console.log(
           `[sodexo-bridge] daily FM sync (hierarchy): orgs(+${h.organisations.inserted}/~${h.organisations.updated}) ` +
-          `sites(+${h.sites.inserted}/~${h.sites.updated}) buildings(+${h.buildings.inserted}/~${h.buildings.updated}) ` +
+          `customers(+${h.customers.inserted}/~${h.customers.updated}) ` +
+          `sites(+${h.sites.inserted}/~${h.sites.updated}) ` +
+          `blocks(+${h.blocks.inserted}/~${h.blocks.updated}) ` +
+          `buildings(+${h.buildings.inserted}/~${h.buildings.updated}) ` +
           `floors(+${h.floors.inserted}/~${h.floors.updated}) skipped=${h.skipped}`
         );
         sweep.hierarchy.perOrg.forEach((r) => r.skipped.forEach((s) => console.warn(`   [skip org ${r.orgId}] ` + s)));

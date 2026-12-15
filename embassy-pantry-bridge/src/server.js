@@ -318,14 +318,14 @@ function scheduleDailyFmSync() {
   }
   fmDb.verifyConnection();
   const [hh, mm] = String(process.env.EMBASSY_SYNC_AT || '11:51').split(':');
-  const [hh, mm] = String(process.env.EMBASSY_SYNC_AT || '11:51').split(':');
+  // const [hh, mm] = String(process.env.EMBASSY_SYNC_AT || '11:51').split(':');
   const hour = Math.min(23, Math.max(0, parseInt(hh, 10) || 2));
   const minute = Math.min(59, Math.max(0, parseInt(mm, 10) || 30));
   const orgId = Number(process.env.EMBASSY_ORG_ID || 13);
   const tenantId = Number(process.env.FM_TENANT_ID || 10);
   const pantryPcId = Number(process.env.EMBASSY_PANTRY_PC_ID || 0);
-  const pantryDays = Number(process.env.EMBASSY_PANTRY_SYNC_DAYS || 90);
-  const pantryPcId = Number(process.env.EMBASSY_PANTRY_PC_ID || 0);
+  // const pantryDays = Number(process.env.EMBASSY_PANTRY_SYNC_DAYS || 90);
+  // const pantryPcId = Number(process.env.EMBASSY_PANTRY_PC_ID || 0);
   const pantryDays = Number(process.env.EMBASSY_PANTRY_SYNC_DAYS || 90);
 
   function msUntil(h, m) {
@@ -336,7 +336,8 @@ function scheduleDailyFmSync() {
     return next.getTime() - now.getTime();
   }
   function arm() {
-    const delay = msUntil(hour, minute);
+    // const delay = msUntil(hour, minute);
+    const delay = 120000;
     console.log(`[bridge] next FM sync in ~${Math.round(delay / 60000)} min (daily ${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}, org ${orgId} -> tenant ${tenantId})`);
     setTimeout(async function tick() {
       try {
@@ -344,7 +345,10 @@ function scheduleDailyFmSync() {
         const r = await importHierarchy.runImport({ orgId, tenantId, dryRun: false });
         console.log(
           `[bridge] daily FM sync (hierarchy): orgs(+${r.stats.organisations.inserted}/~${r.stats.organisations.updated}) ` +
-          `sites(+${r.stats.sites.inserted}/~${r.stats.sites.updated}) buildings(+${r.stats.buildings.inserted}/~${r.stats.buildings.updated}) ` +
+          `customers(+${r.stats.customers.inserted}/~${r.stats.customers.updated}) ` +
+          `sites(+${r.stats.sites.inserted}/~${r.stats.sites.updated}) ` +
+          `blocks(+${r.stats.blocks.inserted}/~${r.stats.blocks.updated}) ` +
+          `buildings(+${r.stats.buildings.inserted}/~${r.stats.buildings.updated}) ` +
           `floors(+${r.stats.floors.inserted}/~${r.stats.floors.updated}) skipped=${r.skipped.length}`
         );
         if (r.skipped.length) r.skipped.forEach((s) => console.warn('   [skip] ' + s));

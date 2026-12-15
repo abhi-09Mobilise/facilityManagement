@@ -54,6 +54,7 @@ const KioskPage                 = lazy(() => import('@/pages/kiosk/KioskPage'));
 // --- Lazy: heavy admin dashboard (recharts ~95KB gz) --------------------
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'));
 const SpaceDeskDashboardPage = lazy(() => import('@/pages/dashboard/SpaceDeskDashboardPage'));
+const FeedbackListPage = lazy(() => import('@/pages/admin/feedback/FeedbackListPage'));
 const RolePermissionsPage = lazy(() => import('@/pages/admin/permissions/RolePermissionsPage'));
 
 // --- Lazy: booker pages -------------------------------------------------
@@ -188,6 +189,10 @@ export default function App() {
               } />
               <Route path="/dashboard" element={
                 <RequireRole roles={['super_admin', 'tenant_admin']}><DashboardPage /></RequireRole>
+              } />
+              {/* Feedback inbox — browse individual facility ratings (060 ratings). */}
+              <Route path="/admin/feedback" element={
+                <RequireRole roles={['super_admin', 'tenant_admin', 'org_admin', 'customer_admin']}><FeedbackListPage /></RequireRole>
               } />
 
               {/* Employee + admins */}

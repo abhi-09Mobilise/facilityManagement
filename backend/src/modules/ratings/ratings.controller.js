@@ -18,6 +18,8 @@ const { query } = require('../../db/pool');
 const { ok, fail, created } = require('../../utils/response');
 const asyncHandler = require('../../utils/asyncHandler');
 const { intOrNull } = require('../../utils/tenantScope');
+const { scopeOrgWhere } = require('../../utils/orgScope');
+const { scopeCustomerWhere } = require('../../utils/customerScope');
 const ratingTags = require('../../utils/ratingTags');
 const feedbackWebhook = require('../../utils/feedbackWebhook');
 
@@ -31,6 +33,114 @@ exports.tags = asyncHandler(async function (req, res) {
     : req.user.tenant_id;
   const list = await ratingTags.suggest(tenantId, String(req.query.q || ''), req.query.limit);
   return ok(res, list);
+});
+
+// GET /api/ratings
+// Admin feedback inbox — every facility rating the caller is allowed to see,
+// newest first, with the facility / site / reviewer joined in, plus an
+// aggregate summary (average + star distribution) over the WHOLE filtered
+// set (not just the current page) so the header stays meaningful as you page.
+//
+// Scoping mirrors the masters lists (blocks.controller.js):
+//   • super_admin           → all tenants; optional ?tenant_id to narrow
+//   • tenant_admin & below  → forced to their own tenant
+//   • ?organisation_id / ?customer_id narrow further; org_admin and
+//     customer_admin are hard-scoped by the scope helpers regardless of query
+// Extra filters: ?site_id, ?facility_id, ?stars (1-5), ?q (facility / reviewer
+// name / comment), ?page, ?limit.
+exports.list = asyncHandler(async function (req, res) {
+  const limit  = Math.max(1, Math.min(200, parseInt(req.query.limit || '20', 10)));
+  const page   = Math.max(1, parseInt(req.query.page || '1', 10));
+  const offset = (page - 1) * limit;
+
+  const where = [];
+  const params = [];
+
+  // Tenant boundary — the security scope. super_admin may cross tenants.
+  if (req.user.role === 'super_admin') {
+    const tid = intOrNull(req.query.tenant_id);
+    if (tid !== null) { where.push('r.tenant_id = ?'); params.push(tid); }
+  } else {
+    where.push('r.tenant_id = ?');
+    params.push(req.user.tenant_id);
+  }
+
+  // Org + customer narrowing (forced from JWT for org_admin / customer_admin).
+  const orgScope = scopeOrgWhere(req, 's.organisation_id');
+  if (orgScope.sql) { where.push(orgScope.sql.replace(/^\s*AND\s+/, '')); params.push(...orgScope.params); }
+  const custScope = scopeCustomerWhere(req, 's.customer_id');
+  if (custScope.sql) { where.push(custScope.sql.replace(/^\s*AND\s+/, '')); params.push(...custScope.params); }
+
+  const siteId = intOrNull(req.query.site_id);
+  if (siteId !== null) { where.push('f.site_id = ?'); params.push(siteId); }
+
+  const facilityId = intOrNull(req.query.facility_id);
+  if (facilityId !== null) { where.push('r.facility_id = ?'); params.push(facilityId); }
+
+  const stars = intOrNull(req.query.stars);
+  if (stars !== null && stars >= 1 && stars <= 5) { where.push('r.stars = ?'); params.push(stars); }
+
+  const qRaw = String(req.query.q || '').trim();
+  if (qRaw) {
+    const like = '%' + qRaw.replace(/[%_]/g, '\\$&') + '%';
+    where.push('(r.comment LIKE ? OR f.name LIKE ? OR u.name LIKE ? OR u.lname LIKE ? OR u.username LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
+
+  const whereSql = where.length ? ('WHERE ' + where.join(' AND ')) : '';
+  // sites is LEFT-joined so a rating still lists even if its facility's site
+  // row is missing; the tenant filter on r.tenant_id remains the hard boundary.
+  const fromSql =
+    '  FROM `facility_ratings` r ' +
+    '  INNER JOIN `facilities` f ON f.id = r.facility_id ' +
+    '  LEFT JOIN  `sites`      s ON s.id = f.site_id ' +
+    '  INNER JOIN `users`      u ON u.id = r.user_id ';
+
+  const total = (await query('SELECT COUNT(*) AS cnt ' + fromSql + whereSql, params))[0].cnt;
+
+  const rows = await query(
+    'SELECT r.id, r.booking_id, r.facility_id, r.stars, r.comment, r.tags, ' +
+    '       r.created_at, r.updated_at, ' +
+    '       r.embassy_synced_at, r.embassy_sync_error, r.embassy_sync_attempts, ' +
+    '       f.name AS facility_name, f.type AS facility_type, ' +
+    '       s.name AS site_name, ' +
+    "       TRIM(CONCAT_WS(' ', u.name, u.lname)) AS reviewer_name, u.username AS reviewer_username " +
+    fromSql + whereSql +
+    ` ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    params
+  );
+
+  // Aggregate over the full filtered set (page-independent) for the header.
+  const distRows = await query(
+    'SELECT r.stars, COUNT(*) AS cnt ' + fromSql + whereSql + ' GROUP BY r.stars',
+    params
+  );
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0, cnt = 0;
+  for (const d of distRows) {
+    const st = Number(d.stars);
+    const c = Number(d.cnt);
+    if (counts[st] !== undefined) counts[st] = c;
+    sum += st * c;
+    cnt += c;
+  }
+  const distribution = [5, 4, 3, 2, 1].map((st) => ({
+    stars: st,
+    count: counts[st],
+    percent: cnt > 0 ? Math.round((counts[st] / cnt) * 100) : 0,
+  }));
+
+  return ok(res, {
+    data: rows.map((r) => ({ ...r, tags: parseTags(r.tags) })),
+    total,
+    current_page: page,
+    per_page: limit,
+    summary: {
+      average: cnt > 0 ? Number((sum / cnt).toFixed(1)) : 0,
+      count: cnt,
+      distribution,
+    },
+  });
 });
 
 // GET /api/ratings/mine/:bookingId
