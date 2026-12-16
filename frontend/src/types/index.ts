@@ -437,7 +437,9 @@ export interface ApproverOption {
 
 // ----- Bookings (live, from backend) --------------------------------------
 
-export type BookingStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed';
+// 'released' = no-show auto-release (migration 049): an approved booking whose
+// holder never checked in. It is a terminal, non-rateable state like cancelled.
+export type BookingStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'released';
 export type RepeatType   = 'none' | 'daily' | 'weekly_wed' | 'custom';
 
 export interface LiveBooking {

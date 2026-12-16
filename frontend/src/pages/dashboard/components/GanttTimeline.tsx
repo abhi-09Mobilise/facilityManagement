@@ -72,6 +72,7 @@ const STATUS_COLOR: Record<BookingStatus, string> = {
   rejected:  '#98A2B8',
   cancelled: '#CBD2DE',
   completed: '#0E8C7F',
+  released:  '#98A2B8',
 };
 const STATUS_LABEL: Record<BookingStatus, string> = {
   approved:  'Approved',
@@ -79,6 +80,7 @@ const STATUS_LABEL: Record<BookingStatus, string> = {
   rejected:  'Rejected',
   cancelled: 'Cancelled',
   completed: 'Completed',
+  released:  'Released',
 };
 
 function localYmd(d: Date): string {

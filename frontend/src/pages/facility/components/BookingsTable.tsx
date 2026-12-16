@@ -29,6 +29,7 @@ const STATUS_COLOR: Record<BookingStatus, 'warning' | 'success' | 'error' | 'def
   rejected:  'error',
   cancelled: 'default',
   completed: 'info',
+  released:  'default',
 };
 
 function fmt(s?: string) {
@@ -83,6 +84,17 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
   const rows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const canCancel = (b: LiveBooking) => b.status === 'pending' || b.status === 'approved';
+
+  // Tooltip for the Rate button when it is disabled: say why this booking
+  // cannot be rated yet. Only 'completed' bookings are rateable (the user
+  // actually used the facility); the backend enforces the same.
+  const rateReason = (b: LiveBooking) => {
+    if (b.status === 'completed') return 'Leave feedback';
+    if (b.status === 'released') return 'This booking was auto-released (no check-in), so it cannot be rated.';
+    if (b.status === 'cancelled') return 'Cancelled bookings cannot be rated.';
+    if (b.status === 'rejected') return 'Rejected bookings cannot be rated.';
+    return 'You can rate a booking only after it is completed (checked in and out).';
+  };
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -160,8 +172,12 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
                 </TableCell>
                 <TableCell align="right">
                   <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={1}>
-                    {/* Feedback: only on completed bookings (backend rejects the rest). */}
-                    {onRate && b.status === 'completed' && (
+                    {/* Feedback action. Shown on every Past-tab row so the
+                        option is visible, but only clickable once the booking
+                        is 'completed' — the backend rejects anything else. For
+                        a non-completed row the button is disabled and its
+                        tooltip explains why. */}
+                    {onRate && tab === 1 && (
                       ratedMap?.[b.id] ? (
                         <Tooltip title="Edit your feedback">
                           <Stack direction="row" alignItems="center" spacing={0.5}
@@ -171,11 +187,17 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
                           </Stack>
                         </Tooltip>
                       ) : (
-                        <Tooltip title="Leave feedback">
-                          <Button size="small" variant="outlined"
-                            startIcon={<RateReviewIcon fontSize="small" />} onClick={() => onRate(b)}>
-                            Rate
-                          </Button>
+                        <Tooltip title={rateReason(b)}>
+                          {/* span wrapper: a disabled MUI Button swallows the
+                              hover event, so the Tooltip needs a live element. */}
+                          <span>
+                            <Button size="small" variant="outlined"
+                              startIcon={<RateReviewIcon fontSize="small" />}
+                              disabled={b.status !== 'completed'}
+                              onClick={() => onRate(b)}>
+                              Rate
+                            </Button>
+                          </span>
                         </Tooltip>
                       )
                     )}

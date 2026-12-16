@@ -35,6 +35,7 @@ const STATUS_COLOR: Record<BookingStatus, 'warning' | 'success' | 'error' | 'def
   rejected:  'error',
   cancelled: 'default',
   completed: 'info',
+  released:  'default',
 };
 
 function fmtDateTime(s?: string) {
