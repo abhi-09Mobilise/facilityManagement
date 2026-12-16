@@ -98,16 +98,25 @@ otherwise the time of the change.
 campus when they have exactly one; with several, the one the frontend passes as
 `pc_id` (must be among theirs), else 0.
 
-## Still needed from Embassy (as of 2026-12-15)
+## Still needed from Embassy (as of 2026-12-16)
 
-1. **Referer gate**: exempt `https://embassydev.mobilisepro.com/be/api/fms/` from the
-   server-side Referer check. FMS calls it server-to-server (no browser, no Referer);
-   today every request there gets 403, so pantry orders from FMS dev cannot reach Embassy.
-2. **`.env`**: `FMS_WEBHOOK_URL=https://fmsdev.onmobilise.com/api/webhooks/embassy/pantry-order`
-   (the secret is already there as `FMS_SSO_SECRET`). Without it, order status never
-   comes back to FMS.
-3. **Booking-owner flag** (for the locations sync, see `docs/embassy-locations-sync.md`):
-   code is written on `embassy/rohit` (backend migration + `LocationController` +
-   `WorkplaceBookingController`, Angular "Book via FMS ?" dropdown); raise the PR and
-   run `php artisan migrate`. Until it is live, the bridge imports every room as
-   `embassy`-owned, so nothing is bookable in FMS. No FMS-side change when it goes live.
+1. **Referer gate — DONE.** The `/be/api/fms/*` path is now exempt from the server-side
+   Referer check (verified 2026-12-16: a call with a Referer header returns 401 from the
+   fms.secret middleware instead of the gate's 403). FMS server-to-server calls reach Embassy.
+2. **`.env`** (status UNKNOWN — must be confirmed with Embassy, not assumed):
+   `FMS_WEBHOOK_URL=https://fmsdev.onmobilise.com/api/webhooks/embassy/pantry-order`.
+   Embassy's `FmsWebhookService` is a no-op when this is unset (verified in code:
+   `app/Services/FmsWebhookService.php` line 23/29), so without it order status never
+   comes back to FMS. The local Embassy `.env` does NOT have this line (only
+   `FMS_SSO_SECRET`); whether the DEV server `.env` has it is not visible from here.
+   To confirm properly: place an order, then change that order's status INSIDE Embassy
+   (a pantry manager accepts / delivers it). Only then does the webhook fire. If the FMS
+   `pantry_orders` row updates to match, the URL is set; if it stays at 'confirmed' after
+   Embassy moved it on, the URL is missing. A freshly-confirmed order with null
+   accepted_at/delivered_at proves NOTHING — it just means nobody has advanced it yet.
+3. **`is_fms_booking` flag** (still needed — see `docs/embassy-is-fms-booking-spec.md`):
+   raise the PR on `embassy/rohit` (backend migration 2026_12_15_100000 + `LocationController`
+   + `WorkplaceBookingController`, Angular "Book via FMS ?" dropdown) and run `php artisan migrate`.
+   Design change 2026-12-16: FMS now mirrors ONLY rooms where `is_fms_booking = 1`, and every
+   mirrored room is bookable in FMS. Until this column exists in Embassy, the locations sync
+   imports NOTHING (no room becomes a bookable FMS facility). No FMS-side change when it goes live.
