@@ -76,7 +76,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
     '  FROM `facilities` f ' +
     '  LEFT JOIN `facility_operating_hours` oh ' +
     '    ON oh.facility_id = f.id AND oh.day_of_week = DAYOFWEEK(CURDATE()) - 1 ' +
-    ' WHERE f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause +
+    ' WHERE f.trash = 0 AND f.status = 1 ' + tenantClause +
     ' GROUP BY f.id, f.name, f.type, f.capacity ' +
     ' ORDER BY f.name ' +
     ' LIMIT ' + FACILITY_LIMIT,
@@ -149,7 +149,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
   // in scope (not just the capped list) for the same reason.
   const totalCountRow = await query(
     'SELECT COUNT(*) AS n FROM `facilities` f ' +
-    ' WHERE f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause,
+    ' WHERE f.trash = 0 AND f.status = 1 ' + tenantClause,
     tenantParams
   );
   const totalFacilities = Number((totalCountRow[0] || {}).n || 0);
@@ -160,7 +160,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
     '  INNER JOIN `facilities` f ON f.id = b.facility_id ' +
     " WHERE b.trash = 0 AND b.status IN ('approved', 'pending', 'completed') " +
     '   AND b.start_at <= NOW() AND b.end_at > NOW() ' +
-    '   AND f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause,
+    '   AND f.trash = 0 AND f.status = 1 ' + tenantClause,
     tenantParams
   );
   const occupiedNow = Number((occupiedCountRow[0] || {}).n || 0);
@@ -178,7 +178,7 @@ exports.tenantAdmin = asyncHandler(async function (req, res) {
     " WHERE b.trash = 0 AND b.status IN ('approved', 'pending', 'completed') " +
     "   AND b.start_at < CONCAT(DATE_ADD(CURDATE(), INTERVAL 1 DAY), ' 00:00:00') " +
     "   AND b.end_at   > CONCAT(CURDATE(), ' 00:00:00') " +
-    '   AND f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause,
+    '   AND f.trash = 0 AND f.status = 1 ' + tenantClause,
     tenantParams
   );
   const facilitiesBookedToday = Number((todayStatsRow[0] || {}).facilities_count || 0);
@@ -261,7 +261,7 @@ exports.gantt = asyncHandler(async function (req, res) {
     'SELECT f.id, f.name, f.type, f.tenant_id, t.name AS tenant_name ' +
     '  FROM `facilities` f ' +
     '  LEFT JOIN `tenants` t ON t.id = f.tenant_id ' +
-    ' WHERE f.trash = 0 AND f.status = 1 AND (f.booking_owner IS NULL OR f.booking_owner <> \'embassy\') ' + tenantClause + facExtra.join('') +
+    ' WHERE f.trash = 0 AND f.status = 1 ' + tenantClause + facExtra.join('') +
     ' ORDER BY ' + (tenantClause ? 'f.name' : 't.name, f.name'),
     [...tenantParams, ...facExtraParams]
   );

@@ -27,13 +27,11 @@ exports.list = asyncHandler(async function (req, res) {
   if (req.user.role !== 'super_admin' && fac.tenant_id !== req.user.tenant_id) {
     return fail(res, 'Forbidden', 403);
   }
-  const rows = await query(
-    'SELECT p.id, p.name, p.site_id ' +
-    '  FROM `pantries` p ' +
-    '  INNER JOIN `facility_pantries` fp ON fp.pantry_id = p.id ' +
-    ' WHERE fp.facility_id = ? AND p.trash = 0 ORDER BY p.name',
-    [facilityId]
-  );
+  // Effective set = manual links + the pantries the Embassy sync says serve this
+  // facility's room (or its whole site). Each row carries `is_manual` so the UI
+  // can show synced links as read-only (they're managed by the bridge, not here).
+  const pantriesCtrl = require('../pantries/pantries.controller');
+  const rows = await pantriesCtrl.pantriesForFacility(facilityId, { activeOnly: false });
   return ok(res, rows);
 });
 

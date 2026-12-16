@@ -5,29 +5,26 @@
 // (tenant_id, source_system = 'embassy', source_ref = 0_org_pc_locations.id),
 // FM migration 061, so a daily run UPSERTS instead of duplicating.
 //
-// Scope: every non-trashed location of the org that is NOT itself a pantry
-// (is_pntry = 1 rows are synced by importPantry.js into `pantries`).
-//
-// booking_owner (who takes bookings for the room):
-//   'fms'     Embassy flagged the room for FMS -> active, bookable in FM.
-//   'embassy' room stays with Embassy -> the FM row is active and listed like
-//             any other (bookers see it greyed "Booked via Embassy"), pantry
-//             orders can point at it, but FM never books it.
-//   The flag is Embassy's `0_org_pc_locations.is_fms_booking` ("Book via FMS ?"
-//   on Embassy's Location screen, default 0). Until Embassy's migration adds
-//   that column, EVERY room is imported as 'embassy': nothing becomes bookable
-//   in FM by guesswork, and the result says flagPresent: false.
+// Scope: a location is mirrored into FM only when BOTH hold:
+//   - it is not a pantry (is_pntry = 0; pantry rooms go to `pantries` via
+//     importPantry.js), AND
+//   - Embassy flagged it is_fms_booking = 1 ("Book via FMS ?" on Embassy's
+//     Location screen, default 0) — i.e. Embassy handed FMS the booking.
+// Every mirrored room is therefore FMS-bookable like any native facility, so
+// FM keeps no separate owner flag. Until Embassy deploys the is_fms_booking
+// column (flagPresent: false) nothing is mirrored at all.
 //
 // Ownership after the first insert (what later runs may touch):
-//   sync-owned : site_id, floor_id, trash, source_name, booking_owner
+//   sync-owned : site_id, floor_id, trash, source_name
 //   admin-owned: type, capacity, image_url, layout_json, description, rules,
 //                approver, hours, public_listed  -> NEVER written again
 //   name       : follows Embassy only while facilities.name == source_name
 //                (an admin rename wins and is kept)
-//   status     : admin-owned (the first insert copies Embassy's status); an
-//                ownership flip changes booking_owner only
-//   trash      : Embassy trashed / un-listed the room -> trash = 1 (never
-//                DELETE, bookings keep their FK); it comes back -> trash = 0
+//   status     : admin-owned (the first insert copies Embassy's status)
+//   trash      : Embassy trashed the room, or its is_fms_booking went back to
+//                0 -> it drops out of the fetch and retireMissing() sets
+//                trash = 1 (never DELETE, bookings keep their FK); flagged
+//                again -> trash = 0
 
 const db = require('./db');
 const fmDb = require('./fmDb');
@@ -62,12 +59,17 @@ async function embassyHasFlagColumn() {
 
 async function fetchLocationsLive(orgId) {
   const flagPresent = await embassyHasFlagColumn();
+  // FM mirrors only rooms Embassy has flagged for FMS booking
+  // (is_fms_booking = 1). Without the flag column we can't tell which those
+  // are, so we import NONE rather than guess. A room whose flag goes back to 0
+  // simply drops out of this result and retireMissing() soft-retires it.
+  if (!flagPresent) return { flagPresent, locations: [] };
   const rows = await db.query(
     'SELECT l.id, l.pc_id, l.block_id, l.building_id, l.floor_id, l.location_desc, l.location_description, ' +
-    '       ' + (flagPresent ? 'l.`' + FLAG_COLUMN + '`' : '0') + ' AS fms_books, l.meal_seat_occupancy, l.status ' +
+    '       l.meal_seat_occupancy, l.status ' +
     '  FROM `0_org_pc_locations` l ' +
     '  JOIN `0_org_pc` pc ON pc.pc_id = l.pc_id AND pc.org_id = ? AND pc.trash = 0 ' +
-    ' WHERE l.trash = 0 AND l.is_pntry = 0 ' +
+    ' WHERE l.trash = 0 AND l.is_pntry = 0 AND l.`' + FLAG_COLUMN + '` = 1 ' +
     ' ORDER BY l.id',
     [orgId]
   );
@@ -79,7 +81,6 @@ async function fetchLocationsLive(orgId) {
     floor_id: Number(r.floor_id) || null,
     name: clip(r.location_desc, 180, 'Location ' + r.id),
     description: clip(r.location_description, 2000, '') || null,
-    owner: Number(r.fms_books) === 1 ? 'fms' : 'embassy',
     seats: Math.max(0, Number(r.meal_seat_occupancy) || 0),
     status: Number(r.status),
   }));
@@ -89,10 +90,11 @@ async function fetchLocationsLive(orgId) {
 // Mock (BRIDGE_MODE=mock): ids line up with orgHierarchy.mockHierarchy /
 // importPantry.mockPantryData so the FM wiring runs without the Embassy subnet.
 function mockLocations() {
+  // Only is_fms_booking = 1 rooms are mirrored now; the old 'Store Room' was
+  // is_fms_booking = 0 so it no longer appears here.
   return [
-    { id: 9201, pc_id: 201, block_id: 301, building_id: 401, floor_id: 501, name: 'Meeting Room 1', description: null, owner: 'fms',     seats: 8,  status: 1 },
-    { id: 9202, pc_id: 201, block_id: 301, building_id: 401, floor_id: 502, name: 'Meeting Room 2', description: null, owner: 'fms',     seats: 12, status: 1 },
-    { id: 9203, pc_id: 202, block_id: 303, building_id: 403, floor_id: 503, name: 'Store Room',     description: null, owner: 'embassy', seats: 0,  status: 1 },
+    { id: 9201, pc_id: 201, block_id: 301, building_id: 401, floor_id: 501, name: 'Meeting Room 1', description: null, seats: 8,  status: 1 },
+    { id: 9202, pc_id: 201, block_id: 301, building_id: 401, floor_id: 502, name: 'Meeting Room 2', description: null, seats: 12, status: 1 },
   ];
 }
 
@@ -104,10 +106,10 @@ async function assertMigration061(conn) {
   const [[r]] = await conn.execute(
     "SELECT COUNT(*) n FROM information_schema.COLUMNS " +
     " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'facilities' " +
-    "   AND COLUMN_NAME IN ('source_system','source_ref','source_name','booking_owner')"
+    "   AND COLUMN_NAME IN ('source_system','source_ref','source_name')"
   );
-  if (Number(r.n) < 4) {
-    throw new Error('FM `facilities` is missing the migration-061 columns (source_system, source_ref, source_name, booking_owner). Run `npm run migrate` in the FM backend first.');
+  if (Number(r.n) < 3) {
+    throw new Error('FM `facilities` is missing the migration-061 columns (source_system, source_ref, source_name). Run `npm run migrate` in the FM backend first.');
   }
 }
 
@@ -121,7 +123,7 @@ async function loadFmLookups(conn, tenantId) {
     [tenantId, SRC]
   );
   const [facilities] = await conn.execute(
-    'SELECT id, site_id, floor_id, name, source_name, booking_owner, status, trash, source_ref ' +
+    'SELECT id, site_id, floor_id, name, source_name, status, trash, source_ref ' +
     '  FROM `facilities` WHERE tenant_id = ? AND source_system = ? AND source_ref IS NOT NULL',
     [tenantId, SRC]
   );
@@ -136,46 +138,44 @@ async function upsertFacility(conn, tenantId, loc, siteId, floorId, lk, stats, p
   const ex = lk.locToFacility.get(loc.id);
 
   if (!ex) {
-    // First time: everything from Embassy. Whether FM may book the room is
-    // booking_owner's job, not status's.
+    // First time: everything from Embassy. Every mirrored room is FMS-bookable
+    // (we fetch only is_fms_booking = 1), so there's no owner flag to store.
     const status = fmStatus(loc.status);
     const [r] = await conn.execute(
       'INSERT INTO `facilities` (tenant_id, site_id, floor_id, name, type, capacity, offline_capacity, description, ' +
-      '                          status, trash, public_listed, source_system, source_ref, source_name, booking_owner) ' +
-      "VALUES (?, ?, ?, ?, 'other', ?, 0, ?, ?, 0, 0, ?, ?, ?, ?)",
-      [tenantId, siteId, floorId, loc.name, loc.seats, loc.description, status, SRC, loc.id, loc.name, loc.owner]
+      '                          status, trash, public_listed, source_system, source_ref, source_name) ' +
+      "VALUES (?, ?, ?, ?, 'other', ?, 0, ?, ?, 0, 0, ?, ?, ?)",
+      [tenantId, siteId, floorId, loc.name, loc.seats, loc.description, status, SRC, loc.id, loc.name]
     );
-    lk.locToFacility.set(loc.id, { id: r.insertId, site_id: siteId, floor_id: floorId, name: loc.name, source_name: loc.name, booking_owner: loc.owner, status, trash: 0, source_ref: loc.id });
+    lk.locToFacility.set(loc.id, { id: r.insertId, site_id: siteId, floor_id: floorId, name: loc.name, source_name: loc.name, status, trash: 0, source_ref: loc.id });
     stats.inserted++;
-    plan.push({ action: 'INSERT', loc_id: loc.id, name: loc.name, owner: loc.owner, status, floor_id: floorId, site_id: siteId, note: '' });
+    plan.push({ action: 'INSERT', loc_id: loc.id, name: loc.name, status, floor_id: floorId, site_id: siteId, note: '' });
     return;
   }
 
   // Later runs: only the sync-owned fields (see header).
   const adminRenamed = ex.source_name != null && ex.name !== ex.source_name;
   const name = adminRenamed ? ex.name : loc.name;
-  const ownerFlip = ex.booking_owner !== loc.owner;
-  const status = Number(ex.status); // admin-owned; an owner flip never touches it
+  const status = Number(ex.status); // admin-owned; the sync never touches it
 
   const changes = [];
   if (Number(ex.site_id) !== Number(siteId)) changes.push('site');
   if ((ex.floor_id == null ? null : Number(ex.floor_id)) !== (floorId == null ? null : Number(floorId))) changes.push('floor');
   if (ex.name !== name) changes.push('name "' + ex.name + '" -> "' + name + '"');
   if (ex.source_name !== loc.name) changes.push(adminRenamed ? 'Embassy renamed to "' + loc.name + '" (admin name "' + ex.name + '" kept)' : 'source_name');
-  if (ownerFlip) changes.push('owner ' + ex.booking_owner + ' -> ' + loc.owner);
   if (Number(ex.trash) === 1) changes.push('revived (trash 1 -> 0)');
 
   if (!changes.length) {
     stats.unchanged++;
-    plan.push({ action: 'unchanged', loc_id: loc.id, name: ex.name, owner: loc.owner, status, floor_id: floorId, site_id: siteId, note: '' });
+    plan.push({ action: 'unchanged', loc_id: loc.id, name: ex.name, status, floor_id: floorId, site_id: siteId, note: '' });
     return;
   }
   await conn.execute(
-    'UPDATE `facilities` SET site_id = ?, floor_id = ?, name = ?, source_name = ?, booking_owner = ?, status = ?, trash = 0 WHERE id = ?',
-    [siteId, floorId, name, loc.name, loc.owner, status, ex.id]
+    'UPDATE `facilities` SET site_id = ?, floor_id = ?, name = ?, source_name = ?, status = ?, trash = 0 WHERE id = ?',
+    [siteId, floorId, name, loc.name, status, ex.id]
   );
   stats.updated++;
-  plan.push({ action: 'UPDATE', loc_id: loc.id, name, owner: loc.owner, status, floor_id: floorId, site_id: siteId, note: changes.join('; ') });
+  plan.push({ action: 'UPDATE', loc_id: loc.id, name, status, floor_id: floorId, site_id: siteId, note: changes.join('; ') });
 }
 
 // Synced facilities whose Embassy location is gone (trashed, or became a
@@ -185,7 +185,7 @@ async function retireMissing(conn, seen, lk, stats, plan) {
     if (seen.has(locId) || Number(f.trash) === 1) continue;
     await conn.execute('UPDATE `facilities` SET trash = 1 WHERE id = ?', [f.id]);
     stats.retired++;
-    plan.push({ action: 'RETIRE', loc_id: locId, name: f.name, owner: f.booking_owner, status: Number(f.status), floor_id: f.floor_id, site_id: f.site_id, note: 'location no longer in Embassy (trash = 1, not deleted)' });
+    plan.push({ action: 'RETIRE', loc_id: locId, name: f.name, status: Number(f.status), floor_id: f.floor_id, site_id: f.site_id, note: 'no longer flagged is_fms_booking in Embassy (trash = 1, not deleted)' });
   }
 }
 
@@ -237,12 +237,8 @@ async function runImport({ orgId = 13, tenantId = 10, dryRun = false } = {}) {
     orgId, tenantId, dryRun, mode,
     flagColumn: FLAG_COLUMN,
     flagPresent,
-    note: flagPresent ? '' : 'Embassy has no `' + FLAG_COLUMN + '` column yet: every room imported as booking_owner = embassy (not bookable in FM) until Embassy deploys its migration.',
-    fetched: {
-      locations: locations.length,
-      fms: locations.filter((l) => l.owner === 'fms').length,
-      embassy: locations.filter((l) => l.owner === 'embassy').length,
-    },
+    note: flagPresent ? '' : 'Embassy has no `' + FLAG_COLUMN + '` column yet: no rooms are mirrored into FM until Embassy deploys its migration and flags rooms is_fms_booking = 1.',
+    fetched: { locations: locations.length },
     stats, plan, skipped,
   };
 }

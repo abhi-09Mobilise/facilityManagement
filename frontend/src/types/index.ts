@@ -304,9 +304,6 @@ export interface Facility {
   source_system?: string | null;
   source_ref?: number | null;
   source_name?: string | null;
-  // Who takes bookings for the room: 'fms' (here), 'embassy' (there — the
-  // row is masters-only and never bookable in FMS), null = hand-made.
-  booking_owner?: 'embassy' | 'fms' | null;
   // Derived from the parent site's organisation (facilities don't have an
   // organisation_id column of their own). Masters list uses this to show
   // the Organisation column alongside Site / Floor.

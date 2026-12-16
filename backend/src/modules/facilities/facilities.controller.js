@@ -71,10 +71,6 @@ exports.list = asyncHandler(async function (req, res) {
   const where = ['f.trash = 0'];
   const params = [];
 
-  // 061: rooms whose bookings live in Embassy (booking_owner = 'embassy') are
-  // listed for everyone (the UI greys them out); bookings.controller refuses
-  // to book them.
-
   if (req.user.role === 'super_admin') {
     const tid = intOrNull(req.query.tenant_id);
     if (tid !== null) { where.push('f.tenant_id = ?'); params.push(tid); }
@@ -120,7 +116,7 @@ exports.list = asyncHandler(async function (req, res) {
     '       f.pre_end_notify_minutes, f.grace_period_minutes, ' +
     '       f.description, f.terms_and_conditions, f.image_url, f.layout_json, f.requires_approval, f.shared_booking, ' +
     '       f.facility_approver_user_id, f.public_listed, ' +
-    '       f.status, f.created_at, f.source_system, f.source_ref, f.booking_owner, ' +
+    '       f.status, f.created_at, f.source_system, f.source_ref, ' +
     '       t.name AS tenant_name, s.name AS site_name, fl.name AS floor_name, ' +
     '       o.name AS organisation_name ' +
     '  FROM `facilities` f ' +

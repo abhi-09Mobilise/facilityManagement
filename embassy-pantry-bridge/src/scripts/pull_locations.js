@@ -28,13 +28,13 @@ async function main() {
   const r = await importLocations.runImport({ orgId, tenantId, dryRun });
 
   console.log(`\nMode: ${r.mode}   Embassy org ${orgId} -> FM tenant ${tenantId}   ${dryRun ? '(DRY RUN — rolled back)' : '(APPLIED)'}`);
-  console.log(`Flag column: ${r.flagColumn}${r.flagPresent ? '' : ' (MISSING in Embassy)'}   Fetched: locations=${r.fetched.locations} (fms=${r.fetched.fms}, embassy=${r.fetched.embassy})`);
+  console.log(`Flag column: ${r.flagColumn}${r.flagPresent ? '' : ' (MISSING in Embassy)'}   Fetched: ${r.fetched.locations} fms-booking location(s)`);
   if (r.note) console.log(`NOTE: ${r.note}`);
   console.log(`Facilities:  INSERT ${r.stats.inserted} · UPDATE ${r.stats.updated} · UNCHANGED ${r.stats.unchanged} · RETIRE ${r.stats.retired} · SKIP ${r.stats.skipped}`);
   if (r.plan.length) {
     console.log('\nPlan:');
     console.table(r.plan.map((p) => ({
-      action: p.action, loc_id: p.loc_id, name: p.name, owner: p.owner, status: p.status,
+      action: p.action, loc_id: p.loc_id, name: p.name, status: p.status,
       floor: p.floor_id == null ? '-' : p.floor_id, site: p.site_id, note: p.note,
     })));
   }

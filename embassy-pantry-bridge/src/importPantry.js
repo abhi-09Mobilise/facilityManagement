@@ -331,9 +331,9 @@ async function runImport({ orgId = 13, tenantId = 10, dryRun = false } = {}) {
   const mode = currentMode();
   const mock = mode === 'mock' ? mockPantryData() : null;
 
-  const rooms = mock ? mock.rooms : await fetchPantryRoomsLive(orgId);
-  const roomIds = rooms.map((r) => r.id);
-  const menus = mock ? mock.menus : await fetchMenusLive(roomIds);
+  const pantry = mock ? mock.rooms : await fetchPantryRoomsLive(orgId);
+  const pantryIds = pantry.map((r) => r.id);
+  const menus = mock ? mock.menus : await fetchMenusLive(pantryIds);
   const locations = mock ? mock.locations : await fetchServedLocationsLive(roomIds);
 
   const stats = {
