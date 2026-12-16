@@ -56,6 +56,7 @@ async function post(path, payload) {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         'X-FMS-Secret': config.embassy.sharedSecret,
+        'Referer': config.embassy.apiUrl || 'https://embassydev.mobilisepro.com/',  // Embassy uses this to detect FMS vs. other clients
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
