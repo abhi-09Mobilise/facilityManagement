@@ -183,17 +183,44 @@ exports.replaceMenu = asyncHandler(async function (req, res) {
   return ok(res, { count: items.length }, 'Menu updated');
 });
 
-// Helper used by the booking flow: list pantries+menu linked to a facility.
-// Returns: [{ id, name, items: [{ id, name, price, meal_time_id }] }]
-exports.byFacility = async function byFacility(facilityId) {
-  const pantries = await query(
-    'SELECT p.id, p.name, p.site_id ' +
-    '  FROM `pantries` p ' +
-    '  INNER JOIN `facility_pantries` fp ON fp.pantry_id = p.id ' +
-    ' WHERE fp.facility_id = ? AND p.trash = 0 AND p.status = 1 ' +
-    ' ORDER BY p.name',
+// The pantries a facility can order from = the UNION of:
+//   (1) manual admin links             - facility_pantries (an admin picked them)
+//   (2) synced "serves this room"      - pantry_locations.source_ref = the
+//        facility's own source_ref (same Embassy room id; is_wildcard = 0)
+//   (3) synced "serves the whole site" - pantry_locations.is_wildcard = 1 and the
+//        served site matches the facility's site
+// (2)/(3) are synced by the Embassy bridge into pantry_locations (migration 055);
+// the facility is keyed to the same room id (facilities.source_ref, migration
+// 061), so the room-level link is derived here rather than duplicated into
+// facility_pantries. `activeOnly` additionally requires pantry.status = 1.
+// Returns pantry rows + `is_manual` (1 when a facility_pantries row backs it, so
+// the UI can tell admin-editable links from synced ones).
+async function pantriesForFacility(facilityId, { activeOnly = false } = {}) {
+  const statusClause = activeOnly ? ' AND p.status = 1' : '';
+  return query(
+    'SELECT DISTINCT p.id, p.name, p.site_id, ' +
+    '       EXISTS (SELECT 1 FROM `facility_pantries` fpm WHERE fpm.facility_id = f.id AND fpm.pantry_id = p.id) AS is_manual ' +
+    '  FROM `facilities` f ' +
+    '  JOIN `pantries` p ON p.tenant_id = f.tenant_id AND p.trash = 0' + statusClause + ' ' +
+    ' WHERE f.id = ? AND ( ' +
+    '      EXISTS (SELECT 1 FROM `facility_pantries` fp WHERE fp.facility_id = f.id AND fp.pantry_id = p.id) ' +
+    '   OR (f.source_system IS NOT NULL AND f.source_ref IS NOT NULL AND EXISTS ( ' +
+    '        SELECT 1 FROM `pantry_locations` pl WHERE pl.pantry_id = p.id AND pl.tenant_id = f.tenant_id ' +
+    '          AND pl.status = 1 AND pl.is_wildcard = 0 ' +
+    '          AND pl.source_system = f.source_system AND pl.source_ref = f.source_ref)) ' +
+    '   OR EXISTS ( ' +
+    '        SELECT 1 FROM `pantry_locations` pl WHERE pl.pantry_id = p.id AND pl.tenant_id = f.tenant_id ' +
+    '          AND pl.status = 1 AND pl.is_wildcard = 1 AND pl.site_id = f.site_id) ' +
+    ' ) ORDER BY p.name',
     [facilityId]
   );
+}
+exports.pantriesForFacility = pantriesForFacility;
+
+// Helper used by the booking flow: pantries + menu a facility can order from.
+// Returns: [{ id, name, site_id, items: [{ id, name, price, meal_time_id }] }]
+exports.byFacility = async function byFacility(facilityId) {
+  const pantries = await pantriesForFacility(facilityId, { activeOnly: true });
   if (pantries.length === 0) return [];
   const ids = pantries.map((p) => p.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -204,5 +231,5 @@ exports.byFacility = async function byFacility(facilityId) {
   );
   const byPantry = {};
   items.forEach((it) => { (byPantry[it.pantry_id] = byPantry[it.pantry_id] || []).push(it); });
-  return pantries.map((p) => ({ ...p, items: byPantry[p.id] || [] }));
+  return pantries.map((p) => ({ id: p.id, name: p.name, site_id: p.site_id, items: byPantry[p.id] || [] }));
 };

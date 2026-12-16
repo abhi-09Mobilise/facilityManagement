@@ -56,7 +56,7 @@ async function loadFacility(facilityId) {
     'SELECT id, tenant_id, site_id, name, type, capacity, offline_capacity, ' +
     '       min_advance_minutes, max_advance_days, max_per_user_per_day, ' +
     '       max_per_user_per_week, max_per_user_per_month, ' +
-    '       requires_approval, shared_booking, status, trash, booking_owner ' +
+    '       requires_approval, shared_booking, status, trash ' +
     '  FROM `facilities` WHERE id = ? LIMIT 1',
     [facilityId]
   );
@@ -391,8 +391,6 @@ exports.check = asyncHandler(async function (req, res) {
 
   const facility = await loadFacility(facilityId);
   if (!facility || facility.trash) return fail(res, 'Facility not found', 404);
-  // 061: the room's bookings live in Embassy; FMS only mirrors it.
-  if (facility.booking_owner === 'embassy') return fail(res, 'This room is booked through Embassy, not here.', 422);
   if (req.user.role !== 'super_admin' && facility.tenant_id !== req.user.tenant_id) {
     return fail(res, 'Forbidden', 403);
   }
@@ -598,8 +596,6 @@ exports.create = asyncHandler(async function (req, res) {
   const facility = await loadFacility(facilityId);
   if (!facility || facility.trash) return fail(res, 'Facility not found', 404);
   if (!facility.status)            return fail(res, 'Facility is inactive', 422);
-  // 061: the room's bookings live in Embassy; FMS only mirrors it.
-  if (facility.booking_owner === 'embassy') return fail(res, 'This room is booked through Embassy, not here.', 422);
 
   const booker = await loadBooker(req.user.id);
   if (!booker) return fail(res, 'Booker not found', 404);
@@ -733,15 +729,22 @@ exports.create = asyncHandler(async function (req, res) {
       // this facility. Skip silently if not (defensive; UI should never send
       // these but a malicious client might).
       if (pantryOrders.length > 0) {
+        // Validate against the SAME effective pantry set the booking menu shows
+        // (manual facility_pantries links + Embassy-synced pantry_locations), so
+        // an item the booker could see is never silently dropped on submit.
+        const pantriesCtrl = require('../pantries/pantries.controller');
+        const allowedPantryIds = new Set(
+          (await pantriesCtrl.pantriesForFacility(facilityId, { activeOnly: true })).map((p) => p.id)
+        );
         const itemIds = pantryOrders.map((o) => o.menu_item_id);
         const placeholders = itemIds.map(() => '?').join(',');
-        const [validRows] = await conn.execute(
-          'SELECT mi.id FROM `pantry_menu_items` mi ' +
-          ' INNER JOIN `facility_pantries` fp ON fp.pantry_id = mi.pantry_id ' +
-          ' WHERE fp.facility_id = ? AND mi.id IN (' + placeholders + ')',
-          [facilityId, ...itemIds]
+        const [itemRows] = await conn.execute(
+          'SELECT id, pantry_id FROM `pantry_menu_items` WHERE status = 1 AND id IN (' + placeholders + ')',
+          itemIds
         );
-        const validSet = new Set(validRows.map((r) => r.id));
+        const validSet = new Set(
+          itemRows.filter((r) => allowedPantryIds.has(r.pantry_id)).map((r) => r.id)
+        );
         for (const order of pantryOrders) {
           if (!validSet.has(order.menu_item_id)) continue;
           await conn.execute(

@@ -33,6 +33,7 @@ export default function FacilityBookingPage() {
       limit: 200,
       tenant_id: scope.tenantId ?? undefined,
       organisation_id: scope.organisationId ?? undefined,
+      customer_id: scope.customerId ?? undefined,
     })
       .then((r) => { if (alive) setFacilities(r.data?.data || []); })
       .catch((e: unknown) => {
@@ -44,7 +45,7 @@ export default function FacilityBookingPage() {
       })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [scope.tenantId, scope.organisationId]);
+  }, [scope.tenantId, scope.organisationId, scope.customerId]);
 
   return (
     <Box>

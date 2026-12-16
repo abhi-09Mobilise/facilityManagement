@@ -36,6 +36,7 @@ import { facilitiesApi } from '@/api/facilities.api';
 import { mealTimesApi } from '@/api/mealTimes.api';
 import { bookingsApi } from '@/api/bookings.api';
 import { useAuth } from '@/context/AuthContext';
+import { useTenantScope } from '@/context/TenantScopeContext';
 import type { Facility, FacilityType, MealTime, OperatingHour, BookingStatus } from '@/types';
 
 const VALID_TYPES: FacilityType[] = ['meeting_room','gym','conference_room','desk','swimming_pool','other'];
@@ -61,6 +62,12 @@ export default function FacilityDetailPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  // Scope the facility list to the navbar tenant/org/customer so an admin
+  // browsing bookings (especially super_admin, who the backend does NOT
+  // tenant-force) only sees the slice they've selected. Bookers have no
+  // scope selectors here, so these stay null and the backend enforces their
+  // own org/customer from the JWT.
+  const scope = useTenantScope();
   const facilityType = VALID_TYPES.includes(rawType as FacilityType) ? (rawType as FacilityType) : null;
 
   // QR walk-in deep link support:
@@ -171,18 +178,21 @@ export default function FacilityDetailPage() {
     }
     setLoading(true);
     setError(null);
+    const params: Record<string, unknown> = { type: facilityType, limit: 200 };
+    if (scope.tenantId !== null)       params.tenant_id       = scope.tenantId;
+    if (scope.organisationId !== null) params.organisation_id = scope.organisationId;
+    if (scope.customerId !== null)     params.customer_id     = scope.customerId;
     Promise.all([
-      facilitiesApi.list({ type: facilityType, limit: 200 }),
+      facilitiesApi.list(params),
       mealTimesApi.list().catch(() => ({ data: [] as MealTime[] })),
     ])
       .then(([fRes, mRes]) => {
         const list = (fRes.data?.data || []).filter((f) => f.status);
         setFacilities(list);
         setMealTimes((mRes.data as MealTime[]) || []);
-        // Rooms booked through Embassy (061) are listed greyed-out but can
-        // never be picked here, so only bookable rooms take part in the
-        // preselection below.
-        const bookable = list.filter((f) => f.booking_owner !== 'embassy');
+        // Every listed facility is bookable now (the sync mirrors only
+        // is_fms_booking = 1 rooms), so preselection considers all of them.
+        const bookable = list;
         // QR deep-link preselection takes precedence over the "only one
         // facility of this type" shortcut.
         if (preselectFacilityId && bookable.some((f) => f.id === preselectFacilityId)) {
@@ -198,7 +208,7 @@ export default function FacilityDetailPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, [facilityType]);
+  }, [facilityType, scope.tenantId, scope.organisationId, scope.customerId]);
 
   // When the picked facility changes, fetch its detail (for operating_hours).
   useEffect(() => {
@@ -452,8 +462,7 @@ export default function FacilityDetailPage() {
 
   const typeLabel = TYPE_LABEL[facilityType];
   const location = selected ? [selected.site_name, selected.floor_name].filter(Boolean).join(' · ') : '';
-  const embassyCount = facilities.filter((f) => f.booking_owner === 'embassy').length;
-  const bookableCount = facilities.length - embassyCount;
+  const bookableCount = facilities.length;
 
   // Hint text for the time row: shows operating hours if we know them.
   const hoursHint = (() => {
@@ -509,10 +518,7 @@ export default function FacilityDetailPage() {
       <PageHeader
         title={`Book a ${typeLabel}`}
         back="/facility"
-        subtitle={
-          `${bookableCount} ${bookableCount === 1 ? 'space' : 'spaces'} available` +
-          (embassyCount ? ` · ${embassyCount} booked via Embassy` : '')
-        }
+        subtitle={`${bookableCount} ${bookableCount === 1 ? 'space' : 'spaces'} available`}
       />
 
       {facilities.length === 0 ? (
@@ -534,9 +540,8 @@ export default function FacilityDetailPage() {
             onChange={(e) => setFacilityId(Number(e.target.value))}
           >
             {facilities.map((f) => (
-              <MenuItem key={f.id} value={f.id} disabled={f.booking_owner === 'embassy'}>
+              <MenuItem key={f.id} value={f.id}>
                 {f.name} {f.site_name ? `· ${f.site_name}` : ''} {f.capacity ? `· ${f.capacity} seats` : ''}
-                {f.booking_owner === 'embassy' ? ' · Booked via Embassy' : ''}
               </MenuItem>
             ))}
           </TextField>

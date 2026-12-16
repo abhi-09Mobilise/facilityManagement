@@ -454,7 +454,6 @@ export default function FacilityFormPage() {
         <Alert severity="info" sx={{ mb: 2 }}>
           Synced from Embassy (location #{form.source_ref}). Site and floor follow Embassy and cannot be changed here;
           name, type, capacity, photo, layout, rules and status are yours and survive every sync.
-          {' '}Booking: <b>{form.booking_owner === 'fms' ? 'in FMS' : 'in Embassy — this room is not bookable here'}</b>.
         </Alert>
       )}
       <Paper sx={{ p: 3 }}>

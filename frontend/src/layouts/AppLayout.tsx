@@ -104,7 +104,9 @@ const MASTERS: NavItem[] = [
 const BOOKING: NavItem[] = [
   { to: '/facility',     label: 'Book a facility', icon: <CalendarCheck className="h-4 w-4" />, roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin', 'customer_admin'] },
   { to: '/my-bookings',  label: 'My bookings',     icon: <BookOpen className="h-4 w-4" />,      roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin', 'customer_admin'] },
-  { to: '/pantry',       label: 'Pantry',          icon: <Coffee className="h-4 w-4" />,        roles: ['super_admin', 'tenant_admin', 'approver', 'employee', 'org_admin', 'customer_admin'] },
+  // Pantry is no longer a standalone sidebar item — pantry items are ordered
+  // inline while booking a facility (FacilityDetailPage's PantryOrderPanel).
+  // The /pantry route itself is kept for Embassy SSO deep-links (?loc=<room id>).
   // Approvals is only useful to people who can actually approve - employees
   // never have anything in here. super_admin + tenant_admin keep access for
   // cross-cutting / override scenarios.

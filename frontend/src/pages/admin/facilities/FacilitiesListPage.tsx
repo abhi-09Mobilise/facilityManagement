@@ -118,6 +118,7 @@ export default function FacilitiesListPage() {
       // masters page sees the same slice of data.
       if (scope.tenantId !== null)       params.tenant_id       = scope.tenantId;
       if (scope.organisationId !== null) params.organisation_id = scope.organisationId;
+      if (scope.customerId !== null)     params.customer_id     = scope.customerId;
       if (effectiveBuildingId) params.building_id = effectiveBuildingId;
       const r = await facilitiesApi.list(params);
       setRows(r.data?.data || []);
@@ -150,7 +151,7 @@ export default function FacilitiesListPage() {
   }, [
     page, pageSize, siteId, type, q, inMasters,
     mastersFilter.siteId, mastersFilter.buildingId,
-    scope.tenantId, scope.organisationId,
+    scope.tenantId, scope.organisationId, scope.customerId,
   ]);
 
   useRegisterRefresh(load);
@@ -194,11 +195,10 @@ export default function FacilitiesListPage() {
     { field: 'site_name', headerName: 'Site', width: 150 },
     { field: 'floor_name', headerName: 'Floor', width: 130 },
     {
-      // 061: rows synced from Embassy, and where their bookings live.
-      field: 'booking_owner', headerName: 'Source', width: 200, sortable: false,
+      // Rows synced from Embassy vs hand-made in FMS.
+      field: 'source_system', headerName: 'Source', width: 140, sortable: false,
       renderCell: (p) => p.row.source_system
-        ? <Chip size="small" variant="outlined" color={p.row.booking_owner === 'fms' ? 'info' : 'default'}
-            label={p.row.booking_owner === 'fms' ? 'Embassy · booking: FMS' : 'Embassy · booking: Embassy'} />
+        ? <Chip size="small" variant="outlined" color="info" label="Embassy" />
         : <span>—</span>,
     },
     { field: 'capacity', headerName: 'Capacity', width: 90 },
