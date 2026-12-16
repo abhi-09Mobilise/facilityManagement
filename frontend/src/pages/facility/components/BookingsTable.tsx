@@ -7,6 +7,7 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import CancelIcon from '@mui/icons-material/Cancel';
 import RateReviewIcon from '@mui/icons-material/RateReview';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { BookingStatus, LiveBooking } from '@/types';
@@ -37,6 +38,29 @@ function fmt(s?: string) {
   const d = new Date(s.replace(' ', 'T'));
   if (Number.isNaN(d.getTime())) return s;
   return d.toLocaleString();
+}
+
+/**
+ * Content of the informational popover shown on a disabled Rate button.
+ * An info icon + short heading + one supporting line — a calm "this isn't
+ * available yet" state, not an error. Colours come from the app's design
+ * tokens so it reads correctly in light and dark themes. The Tooltip wrapper
+ * (in the row) supplies the surface, border, shadow and arrow.
+ */
+function RateUnavailable({ heading, body }: { heading: string; body: string }) {
+  return (
+    <Stack direction="row" spacing={1} sx={{ px: 1.5, py: 1.25, alignItems: 'flex-start' }}>
+      <InfoOutlinedIcon sx={{ fontSize: 18, color: 'var(--amber, #D98A0B)', mt: '1px', flexShrink: 0 }} />
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.3, color: 'var(--text, #1C2433)' }}>
+          {heading}
+        </Typography>
+        <Typography sx={{ fontSize: 12, lineHeight: 1.45, mt: 0.25, color: 'var(--muted-x, #667089)' }}>
+          {body}
+        </Typography>
+      </Box>
+    </Stack>
+  );
 }
 
 /**
@@ -85,15 +109,20 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
 
   const canCancel = (b: LiveBooking) => b.status === 'pending' || b.status === 'approved';
 
-  // Tooltip for the Rate button when it is disabled: say why this booking
-  // cannot be rated yet. Only 'completed' bookings are rateable (the user
-  // actually used the facility); the backend enforces the same.
-  const rateReason = (b: LiveBooking) => {
-    if (b.status === 'completed') return 'Leave feedback';
-    if (b.status === 'released') return 'This booking was auto-released (no check-in), so it cannot be rated.';
-    if (b.status === 'cancelled') return 'Cancelled bookings cannot be rated.';
-    if (b.status === 'rejected') return 'Rejected bookings cannot be rated.';
-    return 'You can rate a booking only after it is completed (checked in and out).';
+  // Why a booking can't be rated yet. Only 'completed' bookings are rateable
+  // (the user actually used the facility); the backend enforces the same.
+  // Returns a short heading + one supporting line for the info popover.
+  const rateReason = (b: LiveBooking): { heading: string; body: string } => {
+    if (b.status === 'released') {
+      return { heading: 'Rating unavailable', body: 'This booking was auto-released because no one checked in.' };
+    }
+    if (b.status === 'cancelled') {
+      return { heading: 'Rating unavailable', body: 'Cancelled bookings can’t be rated.' };
+    }
+    if (b.status === 'rejected') {
+      return { heading: 'Rating unavailable', body: 'Rejected bookings can’t be rated.' };
+    }
+    return { heading: 'Rating not yet available', body: 'You can rate a booking once it’s completed — checked in and out.' };
   };
 
   return (
@@ -187,10 +216,38 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
                           </Stack>
                         </Tooltip>
                       ) : (
-                        <Tooltip title={rateReason(b)}>
+                        <Tooltip
+                          title={<RateUnavailable {...rateReason(b)} />}
+                          placement="top-end"
+                          arrow
+                          enterTouchDelay={0}
+                          leaveTouchDelay={4000}
+                          slotProps={{
+                            tooltip: {
+                              sx: {
+                                p: 0,
+                                maxWidth: 260,
+                                // --card is an HSL triplet, so it must be wrapped in hsl().
+                                bgcolor: 'hsl(var(--card))',
+                                backgroundColor: 'hsl(var(--card))',
+                                color: 'var(--text, #1C2433)',
+                                border: '1px solid hsl(var(--border))',
+                                borderRadius: 2,
+                                boxShadow: '0 8px 24px -6px rgba(16,24,40,0.18), 0 2px 6px -2px rgba(16,24,40,0.12)',
+                                backdropFilter: 'none',
+                                opacity: 1,
+                                transformOrigin: 'bottom center',
+                              },
+                            },
+                            arrow: { sx: { color: 'hsl(var(--card))', '&::before': { backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' } } },
+                            popper: { modifiers: [{ name: 'preventOverflow', options: { padding: 8 } }] },
+                          }}
+                        >
                           {/* span wrapper: a disabled MUI Button swallows the
-                              hover event, so the Tooltip needs a live element. */}
-                          <span>
+                              hover/focus event, so the Tooltip needs a live
+                              element to anchor to. tabIndex keeps it keyboard-
+                              reachable while disabled. */}
+                          <span style={{ display: 'inline-flex' }} tabIndex={0}>
                             <Button size="small" variant="outlined"
                               startIcon={<RateReviewIcon fontSize="small" />}
                               disabled={b.status !== 'completed'}
