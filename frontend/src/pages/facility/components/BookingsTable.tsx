@@ -109,10 +109,11 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
 
   const canCancel = (b: LiveBooking) => b.status === 'pending' || b.status === 'approved';
 
-  // Why a booking can't be rated yet. Only 'completed' bookings are rateable
-  // (the user actually used the facility); the backend enforces the same.
-  // Returns a short heading + one supporting line for the info popover.
-  const rateReason = (b: LiveBooking): { heading: string; body: string } => {
+  // Tooltip content for the Rate button. For a completed booking it is a plain
+  // "Leave feedback" hint; otherwise it explains why rating isn't available yet
+  // (only 'completed' bookings are rateable — the backend enforces the same).
+  const rateReason = (b: LiveBooking): { heading: string; body: string } | null => {
+    if (b.status === 'completed') return null; // enabled button → simple hint, no info card
     if (b.status === 'released') {
       return { heading: 'Rating unavailable', body: 'This booking was auto-released because no one checked in.' };
     }
@@ -215,48 +216,52 @@ export default function BookingsTable({ upcoming, past, onCancel, onRate, ratedM
                             <Typography variant="caption" color="primary" sx={{ fontWeight: 600 }}>Edit</Typography>
                           </Stack>
                         </Tooltip>
-                      ) : (
-                        <Tooltip
-                          title={<RateUnavailable {...rateReason(b)} />}
-                          placement="top-end"
-                          arrow
-                          enterTouchDelay={0}
-                          leaveTouchDelay={4000}
-                          slotProps={{
-                            tooltip: {
-                              sx: {
-                                p: 0,
-                                maxWidth: 260,
-                                // --card is an HSL triplet, so it must be wrapped in hsl().
-                                bgcolor: 'hsl(var(--card))',
-                                backgroundColor: 'hsl(var(--card))',
-                                color: 'var(--text, #1C2433)',
-                                border: '1px solid hsl(var(--border))',
-                                borderRadius: 2,
-                                boxShadow: '0 8px 24px -6px rgba(16,24,40,0.18), 0 2px 6px -2px rgba(16,24,40,0.12)',
-                                backdropFilter: 'none',
-                                opacity: 1,
-                                transformOrigin: 'bottom center',
+                      ) : (() => {
+                        const reason = rateReason(b);       // null when completed (enabled)
+                        const isCompleted = b.status === 'completed';
+                        return (
+                          <Tooltip
+                            title={reason ? <RateUnavailable {...reason} /> : 'Leave feedback'}
+                            placement="top-end"
+                            arrow
+                            enterTouchDelay={0}
+                            leaveTouchDelay={4000}
+                            slotProps={reason ? {
+                              tooltip: {
+                                sx: {
+                                  p: 0,
+                                  maxWidth: 260,
+                                  // --card is an HSL triplet, so it must be wrapped in hsl().
+                                  bgcolor: 'hsl(var(--card))',
+                                  backgroundColor: 'hsl(var(--card))',
+                                  color: 'var(--text, #1C2433)',
+                                  border: '1px solid hsl(var(--border))',
+                                  borderRadius: 2,
+                                  boxShadow: '0 8px 24px -6px rgba(16,24,40,0.18), 0 2px 6px -2px rgba(16,24,40,0.12)',
+                                  backdropFilter: 'none',
+                                  opacity: 1,
+                                  transformOrigin: 'bottom center',
+                                },
                               },
-                            },
-                            arrow: { sx: { color: 'hsl(var(--card))', '&::before': { backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' } } },
-                            popper: { modifiers: [{ name: 'preventOverflow', options: { padding: 8 } }] },
-                          }}
-                        >
-                          {/* span wrapper: a disabled MUI Button swallows the
-                              hover/focus event, so the Tooltip needs a live
-                              element to anchor to. tabIndex keeps it keyboard-
-                              reachable while disabled. */}
-                          <span style={{ display: 'inline-flex' }} tabIndex={0}>
-                            <Button size="small" variant="outlined"
-                              startIcon={<RateReviewIcon fontSize="small" />}
-                              disabled={b.status !== 'completed'}
-                              onClick={() => onRate(b)}>
-                              Rate
-                            </Button>
-                          </span>
-                        </Tooltip>
-                      )
+                              arrow: { sx: { color: 'hsl(var(--card))', '&::before': { backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' } } },
+                              popper: { modifiers: [{ name: 'preventOverflow', options: { padding: 8 } }] },
+                            } : { popper: { modifiers: [{ name: 'preventOverflow', options: { padding: 8 } }] } }}
+                          >
+                            {/* span wrapper: a disabled MUI Button swallows the
+                                hover/focus event, so the Tooltip needs a live
+                                element to anchor to. tabIndex keeps it keyboard-
+                                reachable while disabled. */}
+                            <span style={{ display: 'inline-flex' }} tabIndex={isCompleted ? undefined : 0}>
+                              <Button size="small" variant="outlined"
+                                startIcon={<RateReviewIcon fontSize="small" />}
+                                disabled={!isCompleted}
+                                onClick={() => onRate(b)}>
+                                Rate
+                              </Button>
+                            </span>
+                          </Tooltip>
+                        );
+                      })()
                     )}
                     {/* Cancel only on the Upcoming tab — a past booking has
                         already ended, and the backend refuses to cancel it. */}
