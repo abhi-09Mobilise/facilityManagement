@@ -9,6 +9,7 @@ import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined';
+import { Coffee } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '@/components/PageHeader';
 import { facilitiesApi } from '@/api/facilities.api';
@@ -99,6 +100,9 @@ export default function FacilityFormPage() {
   const [cleanupChain, setCleanupChain] = useState<FacilityApprovalChainStep[]>([]);
   const [slotOverrides, setSlotOverrides] = useState<SlotOverride[]>([]);
   const [pantryIds, setPantryIds] = useState<number[]>([]);
+  // Pantries the Embassy bridge maps to this room (synced facilities only).
+  // Shown read-only — the mapping is managed in Embassy, not editable here.
+  const [syncedPantries, setSyncedPantries] = useState<{ id: number; name: string }[]>([]);
   const [layout, setLayout] = useState<FacilityLayout | null>(null); // F09
 
   const [sites, setSites] = useState<Site[]>([]);
@@ -236,7 +240,12 @@ export default function FacilityFormPage() {
         setLayout(parseLayout(fRes.data.layout_json));
       }
       if (soRes.status) setSlotOverrides((soRes.data || []) as SlotOverride[]);
-      if (fpRes.status) setPantryIds(((fpRes.data || []) as { id: number }[]).map((p) => p.id));
+      if (fpRes.status) {
+        const list = (fpRes.data || []) as { id: number; name?: string; is_manual?: number }[];
+        setPantryIds(list.map((p) => p.id));
+        // Keep the full set (with names) to show read-only on a synced facility.
+        setSyncedPantries(list.map((p) => ({ id: p.id, name: p.name || `Pantry #${p.id}` })));
+      }
       if (coRes.status) setCheckoutChain((coRes.data || []) as FacilityApprovalChainStep[]);
       if (noRes.status) setNotificationChain((noRes.data || []) as FacilityApprovalChainStep[]);
       if (clRes.status) setCleanupChain((clRes.data || []) as FacilityApprovalChainStep[]);
@@ -425,7 +434,11 @@ export default function FacilityFormPage() {
       }));
       await facilitiesApi.replaceChain(facId, cleanupSteps, 'cleanup');
       await slotCapacitiesApi.replace(facId, slotOverrides);
-      await facilityPantriesApi.replace(facId, pantryIds);
+      // A synced (Embassy) facility's pantries are managed by the bridge, shown
+      // read-only above — never overwrite them from here.
+      if (!form.source_system) {
+        await facilityPantriesApi.replace(facId, pantryIds);
+      }
 
       setToast(editing ? 'Facility saved' : 'Facility created');
       setTimeout(() => navigate('/admin/masters/facilities'), 900);
@@ -941,11 +954,40 @@ export default function FacilityFormPage() {
             </Stack>
 
             <Box>
-              <FacilityPantriesPicker
-                value={pantryIds}
-                onChange={setPantryIds}
-                siteId={form.site_id}
-              />
+              {form.source_system ? (
+                // Synced from Embassy: the room↔pantry mapping is managed in
+                // Embassy, so it is read-only here (no checkboxes to change).
+                <div className="panel panel-pad">
+                  <div className="mb-2">
+                    <h3 className="font-semibold text-base flex items-center gap-2">
+                      <Coffee className="h-4 w-4" /> Available pantries
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Mapped in Embassy for this room — managed there, not editable here.
+                    </p>
+                  </div>
+                  {syncedPantries.length === 0 ? (
+                    <div className="text-sm text-muted-foreground">
+                      No pantry is mapped to this room in Embassy.
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {syncedPantries.map((p) => (
+                        <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-700">
+                          <Coffee className="h-3.5 w-3.5 text-slate-400" />
+                          {p.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <FacilityPantriesPicker
+                  value={pantryIds}
+                  onChange={setPantryIds}
+                  siteId={form.site_id}
+                />
+              )}
             </Box>
 
             {error && <Alert severity="error">{error}</Alert>}
